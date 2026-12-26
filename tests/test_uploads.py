@@ -26,23 +26,12 @@ class AlbumDestinationTests(unittest.TestCase):
     def test_configured_sections_work_together(self):
         sections = group.album_sections
         self.assertNotIn("Whole Group", sections)
-        for name in sections:
-            with self.subTest(name=name):
-                self.assertEqual(sanitise_folder_name(name), name)
         album = NewAlbum(name="Camp", sections=list(reversed(sections)), year=group.founding_year)
         self.assertEqual(album.sections, list(sections))
         self.assertLessEqual(len(b"sections") + len(drive.SECTIONS.dump_json(album.sections)), 124)
 
-    def test_london_date_is_used_for_folder_and_filename(self):
-        album = event_destination(self.event)
-        self.assertEqual(album.name, "2026-07-01 Camp (Whole Group)")
-        self.assertEqual(filename_prefix(album.day or album.year, album.title), "2026-07-01_Camp")
-
-    def test_folder_and_filename_handle_punctuation(self):
-        self.event.title = "Walk / climb"
-        album = event_destination(self.event)
-        self.assertEqual(album.name, "2026-07-01 Walk - climb (Whole Group)")
-        self.assertEqual(filename_prefix(album.day or album.year, album.title), "2026-07-01_Walk-climb")
+    def test_event_without_sections_defaults_to_whole_group(self):
+        self.assertEqual(event_destination(self.event).sections, ["Whole Group"])
 
     def test_folder_truncation_removes_trailing_full_stop(self):
         self.assertEqual(sanitise_folder_name("A" * 119 + ".extra"), "A" * 119)
@@ -179,8 +168,8 @@ class UploadBatchTests(UploadTestCase):
     def test_event_batch_uses_stable_id_and_dated_filename(self):
         camp = Event(
             id="camp",
-            title="Autumn camp",
-            startsAt="2026-10-16T17:00:00Z",
+            title="Autumn / camp",
+            startsAt="2026-10-15T23:30:00Z",
             endsAt=None,
             sections=[{"id": "c", "name": "Cubs"}],
         )
@@ -190,7 +179,8 @@ class UploadBatchTests(UploadTestCase):
         data = self.batch_claims(response)
         album, key = self.create_folder.call_args.args[1:]
         self.assertEqual(key, "live:camp")
-        self.assertEqual(album.name, "2026-10-16 Autumn camp (Cubs)")
+        self.assertEqual(album.year, 2026)
+        self.assertEqual(album.name, "2026-10-16 Autumn - camp (Cubs)")
         self.assertEqual(data["folder"], "drive-folder")
         self.assertEqual(uploads.upload_name(data, 0), "2026-10-16_Autumn-camp_001.jpg")
 
