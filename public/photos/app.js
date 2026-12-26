@@ -263,7 +263,7 @@ $("upload").onclick = async () => {
     await uploadBatch();
   } catch (error) {
     if (albumTicket) uploadSummary("remaining");
-    else if (error.status === 409) picker.invalidateAlbums();
+    else if (error.status === 404 || error.status === 409) picker.invalidateAlbums(error.status);
     $("feedback").textContent = error.message;
   } finally {
     uploading = false;

@@ -1053,13 +1053,19 @@ class PhotoTests(BrowserTestCase):
         expect(self.photos_heading).to_have_text("1 photo uploaded")
 
     def test_change_refreshes_unavailable_albums_without_losing_photos(self):
+        self.check_unavailable_destination(SAVED, 409)
+
+    def test_change_refreshes_unpublished_events_without_losing_photos(self):
+        self.check_unavailable_destination({**EVENT, "id": "hike", "title": "Hike"}, 404)
+
+    def check_unavailable_destination(self, destination, status):
         self.page.clock.install(time="2024-07-01T12:00:00Z")
-        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [SAVED]}), times=1)
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [destination]}), times=1)
         self.page.route(
-            "**/api/uploads/batch*", lambda r: r.fulfill(status=409, json={"detail": "Album unavailable"})
+            "**/api/uploads/batch*", lambda r: r.fulfill(status=status, json={"detail": "Album unavailable"})
         )
         self.page.goto("/photos/")
-        self.page.get_by_role("button", name="Walk").click()
+        self.page.get_by_role("button", name=destination["title"]).click()
         self.page.locator("#files").set_input_files(PHOTO)
         self.upload.click()
         expect(self.feedback).to_have_text("Album unavailable")
