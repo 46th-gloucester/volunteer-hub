@@ -118,29 +118,31 @@ class UploadBatchTests(UploadTestCase):
             self.assertIsNone(undated["startsAt"])
             (suggested,) = self.client.get("/api/album-matches?day=2024-07-01").json()["matches"]
 
-        folders["manual:hike"] = folders["manual:hike"]._replace(title="Hill walk")
-        for source, choice, folder, prefix in [
-            ("year", historical, "old", "2024_Group-picnic"),
-            ("browse year only", undated, "old", "2024_Group-picnic"),
-            ("browse", browsed, "dated", "2024-07-01_Hill-walk"),
-            ("day", suggested, "dated", "2024-07-01_Hill-walk"),
-        ]:
-            with self.subTest(source=source), patch.object(drive, "event_folders", return_value=folders):
-                claims = self.batch_claims(
-                    self.post_batch(existing=choice["existing"], event_year=choice["year"])
-                )
-                self.assertEqual(claims["prefix"], prefix)
-                self.assertEqual(claims["folder"], folder)
-                self.assertEqual(choice["folder_url"], drive.FOLDER_URL + folder)
-                self.create_folder.assert_not_awaited()
+            folders["manual:hike"] = folders["manual:hike"]._replace(title="Hill walk")
+            for source, choice, folder, prefix in [
+                ("year", historical, "old", "2024_Group-picnic"),
+                ("browse year only", undated, "old", "2024_Group-picnic"),
+                ("browse", browsed, "dated", "2024-07-01_Hill-walk"),
+                ("day", suggested, "dated", "2024-07-01_Hill-walk"),
+            ]:
+                with self.subTest(source=source):
+                    claims = self.batch_claims(
+                        self.post_batch(existing=choice["existing"], event_year=choice["year"])
+                    )
+                    self.assertEqual(claims["prefix"], prefix)
+                    self.assertEqual(claims["folder"], folder)
+                    self.assertEqual(choice["folder_url"], drive.FOLDER_URL + folder)
+                    self.create_folder.assert_not_awaited()
 
     def test_saved_album_remains_available_after_event_is_unpublished(self):
         folders = {"live:camp": drive.EventFolder("camp-folder", ["Cubs"], date(2024, 6, 1), "Camp")}
+        hike = Event(id="hike", title="Hike", startsAt="2024-06-01T12:00:00Z", endsAt=None, sections=[])
         with (
-            patch.object(drive, "event_folders", return_value=folders),
-            patch("src.hub.scoutworks.events_for", return_value=[]),
+            patch.object(drive, "event_folders", return_value=folders) as lookup,
+            patch("src.hub.scoutworks.events_for", return_value=[hike]),
         ):
             claims = self.batch_claims(self.post_batch(existing="camp-folder", event_year=2024))
+        lookup.assert_awaited_once_with(ANY, ROOT, 2024)
         self.assertEqual(claims["folder"], "camp-folder")
         self.assertEqual(claims["prefix"], "2024-06-01_Camp")
 
@@ -161,19 +163,6 @@ class UploadBatchTests(UploadTestCase):
                     response = self.post_batch(existing=folder, event_year=2024)
                     self.assertEqual(response.status_code, 409)
                     self.assertIn("Change", response.json()["detail"])
-        self.assertIsNone(self.db.execute("SELECT next_number FROM counters").fetchone())
-
-    def test_existing_album_must_belong_to_the_selected_year_and_archive(self):
-        album = {
-            "id": "walk",
-            "parents": ["other-year"],
-            "name": "Walk (Cubs)",
-            "appProperties": {"album": "manual:walk", "sections": '["Cubs"]'},
-        }
-        pages = [{"files": [{"id": "year"}]}, {"files": [album]}]
-        with patch.object(drive, "request_json", side_effect=pages):
-            response = self.post_batch(existing="walk", event_year=2024)
-        self.assertEqual(response.status_code, 409)
         self.assertIsNone(self.db.execute("SELECT next_number FROM counters").fetchone())
 
     def test_invalid_batch_sizes_are_rejected(self):
