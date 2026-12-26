@@ -123,12 +123,15 @@ async def event_folders(request, root_id, year: int):
         return {}
 
     query = f"'{year_folder}' in parents and appProperties has {{ key='hubRoot' and value='{root}' }}"
+    folder_ids = {}
     albums = {}
     async for folder in list_folders(request, query, "id,name,parents,appProperties"):
         props = folder.get("appProperties", {})
         key = props.get("album", "")
         if not key.startswith(("manual:", "live:")) or folder.get("parents") != [year_folder]:
             continue
+        if folder_ids.setdefault(key, folder["id"]) != folder["id"]:
+            raise HTTPException(409, DUPLICATE_FOLDERS)
         try:
             sections = SECTIONS.validate_json(props.get("sections", ""))
             day = date.fromisoformat(props["date"]) if "date" in props else None
@@ -136,8 +139,6 @@ async def event_folders(request, root_id, year: int):
             continue
         if not sections or not all(sections) or (day and day.year != year):
             continue
-        if key in albums and albums[key].id != folder["id"]:
-            raise HTTPException(409, DUPLICATE_FOLDERS)
         title = folder["name"].removesuffix(f" ({section_label(sections)})")
         if day:
             title = title.removeprefix(f"{day} ")

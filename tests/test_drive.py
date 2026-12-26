@@ -149,9 +149,12 @@ class FolderSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(found["manual:walk"].id, "album")
 
         other = {**self.album, "id": "second"}
-        with self.assertRaises(HTTPException) as error:
-            await self.find_albums(first, {"files": [other]})
-        self.assertEqual(error.exception.status_code, 409)
+        malformed = {**other, "appProperties": {**self.props, "sections": "Cubs"}}
+        for before, after in [(self.album, other), (self.album, malformed), (malformed, self.album)]:
+            with self.subTest(before=before, after=after):
+                with self.assertRaises(HTTPException) as error:
+                    await self.find_albums({"files": [before], "nextPageToken": "next"}, {"files": [after]})
+                self.assertEqual(error.exception.status_code, 409)
 
 
 class AlbumFolderTests(IndexTestCase):
