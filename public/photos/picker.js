@@ -215,7 +215,9 @@ export function createPicker(config, onChange) {
       return;
     }
     if (request !== eventRequest) return;
-    request.events = data.events.reverse();
+    request.events = data.events.filter(event => event.startsAt).reverse();
+    request.undated = data.events.filter(event => !event.startsAt);
+    request.undated.sort((a, b) => a.title.localeCompare(b.title, "en-GB"));
     renderEvents();
     if (linkedId) {
       const event = data.events.find((event) => event.id === linkedId);
@@ -243,28 +245,46 @@ export function createPicker(config, onChange) {
   }
 
   const divider = document.createElement("div");
-  divider.className = "today";
+  divider.className = "event-divider";
   divider.textContent = "Today · " + dateFormat.format(now);
   divider.tabIndex = -1;
   const jumpToday = $("jump-today");
   jumpToday.onclick = () => divider.focus();
 
+  const undated = document.createElement("div");
+  const heading = document.createElement("h3");
+  heading.id = "undated-heading";
+  heading.className = "event-divider";
+  heading.textContent = "Undated";
+
+  function eventButton(event, start) {
+    const button = eventRow(event, start);
+    if (!start) button.setAttribute("aria-describedby", heading.id);
+    button.dataset.search = (event.title + " " + (event.sections.join(" ") || "Whole Group")).toLowerCase();
+    button.onclick = () => chooseDestination(event, eventRequest);
+    return button;
+  }
+
   function renderEvents() {
     const renderTime = Date.now();
-    const { events, year } = eventRequest;
+    const { year } = eventRequest;
     const month = $("event-month").value;
-    divider.hidden = year !== Number(eventYear.max) || (!!month && month !== today.slice(5, 7));
+    const showToday = year === Number(eventYear.max) && (!month || month === today.slice(5, 7));
     list.replaceChildren(divider);
-    for (const event of events) {
+    const dated = month === "undated" ? [] : eventRequest.events;
+    for (const event of dated) {
       event.year = year;
       const start = new Date(event.startsAt);
       const date = londonDate.format(start);
-      const ongoing = !divider.hidden && date < today && Date.parse(event.endsAt) > renderTime;
+      const ongoing = showToday && date < today && Date.parse(event.endsAt) > renderTime;
       if (month && date.slice(5, 7) !== month && !ongoing) continue;
-      const button = eventRow(event, start);
-      button.dataset.search = (event.title + " " + (event.sections.join(" ") || "Whole Group")).toLowerCase();
-      button.onclick = () => chooseDestination(event, eventRequest);
-      list.insertBefore(button, date < today && !ongoing ? divider : null);
+      list.insertBefore(eventButton(event, start), date < today && !ongoing ? divider : null);
+    }
+    if (!showToday) divider.remove();
+    undated.replaceChildren(heading);
+    if ((!month || month === "undated") && eventRequest.undated.length) {
+      for (const event of eventRequest.undated) undated.append(eventButton(event, null));
+      list.append(undated);
     }
     filterEvents();
   }
@@ -274,7 +294,10 @@ export function createPicker(config, onChange) {
     for (const button of list.querySelectorAll(".event")) {
       button.hidden = !words.every((word) => button.dataset.search.includes(word));
     }
-    list.hidden = !list.querySelector(".event:not([hidden])");
+    const dated = list.querySelector(":scope > .event:not([hidden])");
+    undated.hidden = !undated.querySelector(".event:not([hidden])");
+    divider.hidden = !divider.isConnected || !dated;
+    list.hidden = !dated && undated.hidden;
     status.textContent = list.hidden ? "No events found." : "";
     jumpToday.hidden = list.hidden || divider.hidden;
     if (!list.hidden) requestAnimationFrame(positionEvents);

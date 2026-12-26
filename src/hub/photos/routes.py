@@ -240,7 +240,7 @@ async def event_choices(
                 continue
             date = folder.day
             if date is None:
-                if not year_only:
+                if day is not None:
                     continue
             elif year_only or date > now.date() or (day and abs((date - day).days) > 1):
                 continue
@@ -270,7 +270,7 @@ async def events(request: Request, year: scoutworks.EventYear) -> dict[str, list
     if not uploads.enabled(request):
         return {"events": await scoutworks.events_for(year, request)}
     choices = await event_choices(request, (year,))
-    choices.sort(key=lambda item: item["startsAt"], reverse=True)
+    choices.sort(key=lambda item: (item["startsAt"] is not None, item["startsAt"]), reverse=True)
     return {"events": choices}
 
 
