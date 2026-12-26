@@ -548,6 +548,7 @@ class PhotoTests(BrowserTestCase):
         expect(month).to_have_value("undated")
         month.select_option("")
         search.fill("camp")
+        expect(buttons).to_contain_text(["Camp"])
         expect(heading).to_be_hidden()
 
     def test_html_event_responses_show_retry_guidance(self):
