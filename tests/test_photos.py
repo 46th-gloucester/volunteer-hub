@@ -1036,21 +1036,34 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Walk").click()
         expect(self.page.get_by_label("Choose photos")).to_be_visible()
 
+    def check_saved_album_upload(self, year, folder):
+        self.mock_successful_upload()
+        self.page.locator("#files").set_input_files(PHOTO)
+        with self.page.expect_request("**/api/uploads/batch*") as batch:
+            self.upload.click()
+        self.assertEqual(batch.value.url, f"https://hub.test/api/uploads/batch?event_year={year}")
+        self.assertEqual(batch.value.post_data_json, {"existing": folder, "count": 1})
+        expect(self.photos_heading).to_have_text("1 photo uploaded")
+
+    def test_upload_to_a_nearby_album_uses_its_own_year(self):
+        walk = {**SAVED, "year": 2023, "startsAt": "2023-12-31T00:00:00Z", "sections": ["Cubs"]}
+        self.page.route("**/api/album-matches?day=2024-01-01", lambda r: r.fulfill(json={"matches": [walk]}))
+        self.open_new_event()
+        self.page.get_by_label("Cubs", exact=True).check()
+        self.page.get_by_label("Start date").fill("2024-01-01")
+        self.page.get_by_role("button", name="Walk").click()
+        self.check_saved_album_upload(2023, walk["existing"])
+
     def test_upload_to_a_year_only_match_after_leaving_the_page_open(self):
         self.page.clock.install(time="2024-07-01T12:00:00Z")
         self.open_year_only_matches()
-        self.mock_successful_upload()
         self.page.get_by_role("button", name="Picnic").click()
         self.page.go_back()
         expect(self.page.get_by_label("Event name", exact=True)).to_be_visible()
         self.page.clock.fast_forward(61 * 60 * 1000)
         self.page.go_forward()
         expect(self.page.get_by_role("heading", name="Picnic")).to_be_visible()
-        self.page.locator("#files").set_input_files(PHOTO)
-        with self.page.expect_request("/api/uploads/batch?event_year=1996") as batch:
-            self.upload.click()
-        self.assertEqual(batch.value.post_data_json, {"existing": "folder", "count": 1})
-        expect(self.photos_heading).to_have_text("1 photo uploaded")
+        self.check_saved_album_upload(1996, "folder")
 
     def check_unavailable_destination(self, destination, status):
         self.page.clock.install(time="2024-07-01T12:00:00Z")
