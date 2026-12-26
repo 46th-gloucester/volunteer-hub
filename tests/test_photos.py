@@ -312,8 +312,8 @@ class PhotoTests(BrowserTestCase):
         self.page.goto(ALBUM_LINK)
         self.page.get_by_role("button", name="Change").click()
         self.page.reload()
-        expect(self.page.get_by_role("searchbox")).to_be_visible()
-        self.page.go_back()
+        self.page.get_by_role("button", name="Camp").click()
+        self.page.evaluate("history.go(-2)")
         expect(self.page.get_by_role("heading", name="Picnic")).to_be_visible()
 
     def test_changing_events_discards_a_pending_album_share(self):
