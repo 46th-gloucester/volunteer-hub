@@ -179,12 +179,17 @@ class UploadBatchTests(UploadTestCase):
         self.assertEqual(following["first"], 201)
         self.assertEqual(uploads.upload_name(following, 1), "2024_Woodland-walk_202.jpg")
 
-    def test_invalid_year_skips_scoutworks(self):
-        with patch("src.hub.scoutworks.events_for") as events:
+    def test_invalid_year_skips_scoutworks_and_drive(self):
+        with (
+            patch("src.hub.scoutworks.events_for") as events,
+            patch.object(drive, "event_folders") as folders,
+        ):
             for year in (None, 0):
                 with self.subTest(year=year):
                     self.assertEqual(self.post_batch(event_id="camp", event_year=year).status_code, 422)
+                    self.assertEqual(self.post_batch(existing="folder", event_year=year).status_code, 422)
             events.assert_not_awaited()
+            folders.assert_not_awaited()
 
     def test_missing_event_does_not_create_an_album(self):
         walk = Event(id="walk", title="Walk", sections=[], startsAt="2026-01-02T10:00:00Z", endsAt=None)
