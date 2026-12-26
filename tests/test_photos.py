@@ -1058,6 +1058,27 @@ class PhotoTests(BrowserTestCase):
     def test_change_refreshes_unpublished_events_without_losing_photos(self):
         self.check_unavailable_destination({**EVENT, "id": "hike", "title": "Hike"}, 404)
 
+    def test_unpublished_shared_event_keeps_other_choices_in_forward_history(self):
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [SAVED]}))
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, SAVED]}), times=1)
+        self.page.route(
+            "**/api/uploads/batch*", lambda r: r.fulfill(status=404, json={"detail": "Event unavailable"})
+        )
+        self.page.goto(EVENT_LINK)
+        self.page.get_by_role("button", name="Change").click()
+        self.page.get_by_role("button", name="Walk").click()
+        self.page.go_back()
+        self.page.go_back()
+        expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
+
+        self.page.locator("#files").set_input_files(PHOTO)
+        self.upload.click()
+        expect(self.feedback).to_have_text("Event unavailable")
+        self.page.go_forward()
+        self.page.go_forward()
+        expect(self.page.get_by_role("heading", name="Walk")).to_be_visible()
+        expect(self.upload).to_have_text("Upload 1 photo")
+
     def check_unavailable_destination(self, destination, status):
         self.page.clock.install(time="2024-07-01T12:00:00Z")
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [destination]}), times=1)

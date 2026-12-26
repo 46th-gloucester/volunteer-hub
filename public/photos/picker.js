@@ -489,7 +489,7 @@ export function createPicker(config, onChange) {
   return {
     open,
     invalidateAlbums(status) {
-      if (selected.existing || status === 404) lastChoice = undefined;
+      if (selected.existing || (status === 404 && lastChoice?.id === selected.id)) lastChoice = undefined;
       if (status === 404 && linkedChoice?.id === selected.id) linkedChoice = undefined;
       clearAlbumCache();
     },
