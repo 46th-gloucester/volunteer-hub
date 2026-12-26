@@ -122,11 +122,14 @@ class UploadBatchTests(UploadTestCase):
             (historical,) = self.client.get("/api/album-matches?year=2024").json()["matches"]
             self.assertEqual(historical["title"], "Group picnic")
             scoutworks.assert_not_awaited()
-            (browsed,) = self.client.get("/api/events?year=2024").json()["events"]
+            browsed, undated = self.client.get("/api/events?year=2024").json()["events"]
+            self.assertEqual(undated["year"], 2024)
+            self.assertIsNone(undated["startsAt"])
             (suggested,) = self.client.get("/api/album-matches?day=2024-07-01").json()["matches"]
 
         for source, choice, folder, prefix in [
             ("year", historical, "old", "2024_Group-picnic"),
+            ("browse year only", undated, "old", "2024_Group-picnic"),
             ("browse", browsed, "dated", "2024-07-01_Hike"),
             ("day", suggested, "dated", "2024-07-01_Hike"),
         ]:
@@ -412,8 +415,9 @@ class EventMatchingTests(UploadTestCase):
         }
         camp = ("camp", "Camp", ["Cubs"], drive.FOLDER_URL + "linked")
         hike = (None, "Hike", ["Cubs", "Scouts"], drive.FOLDER_URL + "folder")
+        picnic = (None, "Group picnic", ["Cubs"], drive.FOLDER_URL + "old")
         for url, field, expected in [
-            ("/api/events?year=2024", "events", [hike, camp]),
+            ("/api/events?year=2024", "events", [hike, camp, picnic]),
             ("/api/album-matches?day=2024-07-01", "matches", [camp, hike]),
         ]:
             with (

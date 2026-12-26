@@ -156,6 +156,18 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Walk").click()
         expect(link).to_be_hidden()
 
+    def test_shared_event_keeps_its_year_when_the_undated_filter_is_restored(self):
+        self.page.add_init_script("navigator.share = async ({url}) => window.shared = url")
+
+        def restore_filter(route):
+            self.page.locator("#event-month").select_option("undated", force=True)
+            route.fulfill(json={"events": [EVENT]})
+
+        self.page.route("**/api/events?year=2024", restore_filter)
+        self.page.goto(EVENT_LINK)
+        self.page.get_by_role("button", name="Share", exact=True).click()
+        self.assertEqual(self.page.evaluate("window.shared"), "https://hub.test" + EVENT_LINK)
+
     def test_share_copies_the_link_when_native_sharing_is_unavailable(self):
         self.page.add_init_script("""
             navigator.share = undefined;
@@ -498,6 +510,46 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_role("heading", name="Hill walk")).to_be_visible()
         expect(self.page.get_by_role("button", name="Share", exact=True)).to_be_hidden()
         expect(self.page.locator("#destination-details")).to_contain_text("1 June 2024")
+
+    def test_undated_albums_follow_dated_events_and_are_searchable_by_section(self):
+        self.page.clock.install(time="2024-07-01T12:00:00Z")
+        picnic = {
+            "existing": "picnic",
+            "title": "Picnic",
+            "year": 2024,
+            "sections": ["Scouts"],
+            "startsAt": None,
+        }
+        awards = {**picnic, "existing": "awards", "title": "Awards", "sections": ["Cubs"]}
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, picnic, awards]}))
+        self.page.goto("/photos/")
+        events = self.page.get_by_role("group", name="Events", exact=True)
+        buttons = events.get_by_role("button")
+        heading = events.get_by_role("heading", name="Undated")
+        expect(buttons).to_contain_text(["Camp", "Awards", "Picnic"])
+        expect(heading).to_be_visible()
+
+        month = self.page.get_by_role("combobox", name="Month")
+        month.select_option("07")
+        expect(buttons).to_have_count(1)
+        expect(heading).to_be_hidden()
+        month.select_option(label="Undated")
+        expect(buttons).to_have_count(2)
+        expect(buttons).to_contain_text(["Awards", "Picnic"])
+        expect(buttons.first).to_have_accessible_description("Undated")
+        search = self.page.get_by_role("searchbox")
+        search.fill("scouts pic")
+        expect(buttons).to_have_count(1)
+        expect(heading).to_be_visible()
+        buttons.click()
+        expect(self.page.locator("#destination-details")).to_have_text("Scouts · 2024")
+        self.page.go_back()
+        expect(search).to_have_value("scouts pic")
+        expect(month).to_have_value("undated")
+        month.select_option("")
+        search.fill("camp")
+        expect(buttons).to_contain_text(["Camp"])
+        expect(heading).to_be_hidden()
 
     def test_html_event_responses_show_retry_guidance(self):
         for status in (200, 502):
