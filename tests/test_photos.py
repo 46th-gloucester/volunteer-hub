@@ -660,7 +660,7 @@ class PhotoTests(BrowserTestCase):
 
     def test_section_changes_filter_cached_matches(self):
         calls = []
-        camp = {**SAVED, "title": "Camp", "sections": ["Cubs"], "year": 2024}
+        camp = {**SAVED, "title": "Camp", "sections": ["Cubs"]}
         walk = {
             "id": "walk",
             "title": "Walk",
@@ -1052,33 +1052,6 @@ class PhotoTests(BrowserTestCase):
         self.assertEqual(batch.value.post_data_json, {"existing": "folder", "count": 1})
         expect(self.photos_heading).to_have_text("1 photo uploaded")
 
-    def test_change_refreshes_unavailable_albums_without_losing_photos(self):
-        self.check_unavailable_destination(SAVED, 409)
-
-    def test_change_refreshes_unpublished_events_without_losing_photos(self):
-        self.check_unavailable_destination({**EVENT, "id": "hike", "title": "Hike"}, 404)
-
-    def test_unpublished_shared_event_keeps_other_choices_in_forward_history(self):
-        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [SAVED]}))
-        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, SAVED]}), times=1)
-        self.page.route(
-            "**/api/uploads/batch*", lambda r: r.fulfill(status=404, json={"detail": "Event unavailable"})
-        )
-        self.page.goto(EVENT_LINK)
-        self.page.get_by_role("button", name="Change").click()
-        self.page.get_by_role("button", name="Walk").click()
-        self.page.go_back()
-        self.page.go_back()
-        expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
-
-        self.page.locator("#files").set_input_files(PHOTO)
-        self.upload.click()
-        expect(self.feedback).to_have_text("Event unavailable")
-        self.page.go_forward()
-        self.page.go_forward()
-        expect(self.page.get_by_role("heading", name="Walk")).to_be_visible()
-        expect(self.upload).to_have_text("Upload 1 photo")
-
     def check_unavailable_destination(self, destination, status):
         self.page.clock.install(time="2024-07-01T12:00:00Z")
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [destination]}), times=1)
@@ -1105,6 +1078,50 @@ class PhotoTests(BrowserTestCase):
         expect(self.upload).to_have_text("Upload 1 photo")
         change.click()
         expect(camp).to_be_visible()
+
+    def test_change_refreshes_unavailable_albums_without_losing_photos(self):
+        self.check_unavailable_destination(SAVED, 409)
+
+    def test_change_refreshes_unpublished_events_without_losing_photos(self):
+        self.check_unavailable_destination({**EVENT, "id": "hike", "title": "Hike"}, 404)
+
+    def test_change_refreshes_new_event_suggestions_after_album_rejection(self):
+        self.open_year_only_matches()
+        self.page.get_by_role("button", name="Picnic").click()
+        replacement = {"existing": "camp", "title": "Camp", "sections": ["Cubs"], "year": 1996}
+        self.page.route(
+            "**/api/album-matches?year=1996", lambda r: r.fulfill(json={"matches": [replacement]})
+        )
+        self.page.route(
+            "**/api/uploads/batch*", lambda r: r.fulfill(status=409, json={"detail": "Album unavailable"})
+        )
+        self.page.locator("#files").set_input_files(PHOTO)
+        self.upload.click()
+        expect(self.feedback).to_have_text("Album unavailable")
+        self.page.get_by_role("button", name="Change").click()
+        self.page.get_by_role("button", name="Camp").click()
+        expect(self.upload).to_have_text("Upload 1 photo")
+
+    def test_unpublished_shared_event_keeps_other_choices_in_forward_history(self):
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [SAVED]}))
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, SAVED]}), times=1)
+        self.page.route(
+            "**/api/uploads/batch*", lambda r: r.fulfill(status=404, json={"detail": "Event unavailable"})
+        )
+        self.page.goto(EVENT_LINK)
+        self.page.get_by_role("button", name="Change").click()
+        self.page.get_by_role("button", name="Walk").click()
+        self.page.go_back()
+        self.page.go_back()
+        expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
+
+        self.page.locator("#files").set_input_files(PHOTO)
+        self.upload.click()
+        expect(self.feedback).to_have_text("Event unavailable")
+        self.page.go_forward()
+        self.page.go_forward()
+        expect(self.page.get_by_role("heading", name="Walk")).to_be_visible()
+        expect(self.upload).to_have_text("Upload 1 photo")
 
     def test_removing_a_photo_preserves_the_other_preview(self):
         self.page.goto(EVENT_LINK)
@@ -1322,27 +1339,24 @@ class PhotoTests(BrowserTestCase):
         expect(self.photos_heading).to_have_text("Add photos")
         expect(self.page.get_by_label("Enlarge walk.png")).to_have_count(0)
 
-    def start_pending_upload(self):
-        delayed = []
-        self.mock_successful_upload()
-        self.page.route("**/api/uploads/batch*", delayed.append)
+    def navigate_during_upload(self, navigate):
+        def handle_batch(route):
+            navigate()
+            route.fallback()
+
+        self.page.route("**/api/uploads/batch*", handle_batch, times=1)
+        self.page.locator("#files").set_input_files(PHOTO)
+        self.upload.click()
+
+    def select_camp(self):
         self.page.goto("/photos/")
         self.page.get_by_role("button", name="Camp").click()
-        self.page.locator("#files").set_input_files(PHOTO)
-        with self.page.expect_request("**/api/uploads/batch*"):
-            self.upload.click()
-        return delayed
-
-    def go_back_during_upload(self):
-        delayed = self.start_pending_upload()
-        self.page.go_back()
-        return delayed[0]
 
     def test_back_can_leave_a_failed_upload_after_warning(self):
         self.page.goto("/")
-        batch = self.go_back_during_upload()
         self.page.route("/api/uploads/start", lambda r: r.fulfill(status=403))
-        batch.fallback()
+        self.select_camp()
+        self.navigate_during_upload(self.page.go_back)
         expect(self.photos_heading).to_have_text("1 photo remaining")
         self.page.once("dialog", lambda dialog: dialog.accept())
         with self.page.expect_event("dialog") as warning:
@@ -1352,16 +1366,10 @@ class PhotoTests(BrowserTestCase):
 
     def test_forward_keeps_the_shared_link_during_upload(self):
         self.mock_successful_upload()
-        delayed = []
-        self.page.route("**/api/uploads/batch*", delayed.append)
         self.page.goto(EVENT_LINK)
         self.page.get_by_role("button", name="Change").click()
         self.page.go_back()
-        self.page.locator("#files").set_input_files(PHOTO)
-        with self.page.expect_request("**/api/uploads/batch*"):
-            self.upload.click()
-        self.page.go_forward()
-        delayed[0].fallback()
+        self.navigate_during_upload(self.page.go_forward)
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         expect(self.page).to_have_url("https://hub.test" + EVENT_LINK)
 
@@ -1390,30 +1398,30 @@ class PhotoTests(BrowserTestCase):
         self.upload.click()
         self.check_preview_preserves_result(self.feedback, "Event unavailable")
 
-    def test_preview_preserves_result_after_going_back_during_upload(self):
+    def test_preview_preserves_error_after_going_back_during_upload(self):
+        self.reselect_shared_event()
+        self.page.route(
+            "**/api/uploads/batch*", lambda r: r.fulfill(status=404, json={"detail": "Event unavailable"})
+        )
+        self.navigate_during_upload(self.page.go_back)
+        self.check_preview_preserves_result(self.feedback, "Event unavailable")
+
+    def test_preview_preserves_completed_photos_after_going_back_during_upload(self):
         self.mock_successful_upload()
-        for status in (200, 404):
-            with self.subTest(status=status):
-                self.reselect_shared_event()
-                delayed = []
-                self.page.route("**/api/uploads/batch*", delayed.append, times=1)
-                self.page.locator("#files").set_input_files(PHOTO)
-                with self.page.expect_request("**/api/uploads/batch*"):
-                    self.upload.click()
-                self.page.go_back()
-                if status == 404:
-                    delayed[0].fulfill(status=404, json={"detail": "Event unavailable"})
-                    self.check_preview_preserves_result(self.feedback, "Event unavailable")
-                else:
-                    delayed[0].fallback()
-                    self.check_preview_preserves_result(self.photos_heading, "1 photo uploaded")
+        self.reselect_shared_event()
+        self.navigate_during_upload(self.page.go_back)
+        self.check_preview_preserves_result(self.photos_heading, "1 photo uploaded")
 
     def test_reopening_a_preview_from_upload_history_keeps_completed_photos(self):
-        delayed = self.start_pending_upload()
+        self.mock_successful_upload()
+        self.select_camp()
         preview = self.page.get_by_label("Enlarge walk.png")
-        preview.click()
-        self.page.go_back()
-        delayed[0].fallback()
+
+        def preview_photo():
+            preview.click()
+            self.page.go_back()
+
+        self.navigate_during_upload(preview_photo)
         expect(self.photos_heading).to_have_text("1 photo uploaded")
 
         self.page.go_forward()
@@ -1423,20 +1431,32 @@ class PhotoTests(BrowserTestCase):
         expect(self.photos_heading).to_have_text("1 photo uploaded")
 
     def test_change_after_navigating_back_and_forward_during_upload(self):
-        batch = self.go_back_during_upload()
-        self.page.go_forward()
-        batch.fallback()
+        self.mock_successful_upload()
+        self.select_camp()
+
+        def back_and_forward():
+            self.page.go_back()
+            self.page.go_forward()
+
+        self.navigate_during_upload(back_and_forward)
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         self.page.get_by_role("button", name="Change").click()
         expect(self.page.get_by_role("searchbox")).to_be_visible()
 
     def test_back_protects_an_active_batch_and_retry(self):
-        batch = self.go_back_during_upload()
+        self.mock_successful_upload()
         self.page.route("/api/uploads/start", lambda r: r.fulfill(status=403), times=1)
         self.page.route("/api/uploads/resume", lambda r: r.fulfill(json={"access": "fresh"}))
-        expect(self.page.get_by_role("button", name="Change")).to_be_disabled()
-        batch.fallback()
+        self.select_camp()
+        change = self.page.get_by_role("button", name="Change")
+
+        def back_while_locked():
+            self.page.go_back()
+            expect(change).to_be_disabled()
+
+        self.navigate_during_upload(back_while_locked)
         expect(self.photos_heading).to_have_text("1 photo remaining")
+        expect(change).to_be_disabled()
         self.page.go_forward()
         self.page.go_back()
         self.page.get_by_role("button", name="Retry").click()
@@ -1445,7 +1465,7 @@ class PhotoTests(BrowserTestCase):
         self.page.go_back()
         expect(self.page.get_by_role("dialog")).to_be_hidden()
         expect(self.photos_heading).to_be_visible()
-        self.page.get_by_role("button", name="Change").click()
+        change.click()
         expect(self.page.get_by_role("searchbox")).to_be_visible()
 
     def track_transfers(self):
