@@ -30,7 +30,13 @@ EVENT_LINK = "/photos/?event=a%26b&year=2024"
 ALBUM = {"name": "Picnic", "sections": ["Cubs"], "year": 1996, "date": None}
 ALBUM_ID = "a" * 32
 ALBUM_LINK = "/photos/?album=" + ALBUM_ID
-SAVED = {"existing": "first", "title": "Walk", "startsAt": "2024-06-01T00:00:00Z", "sections": []}
+SAVED = {
+    "existing": "first",
+    "year": 2024,
+    "title": "Walk",
+    "startsAt": "2024-06-01T00:00:00Z",
+    "sections": [],
+}
 REFRESHED = {**SAVED, "existing": "second", "title": "Hill walk"}
 
 
@@ -494,7 +500,7 @@ class PhotoTests(BrowserTestCase):
 
     def test_section_and_month_filters_find_saved_events(self):
         saved = {
-            "existing": "ticket",
+            "existing": "folder",
             "title": "Hill walk",
             "startsAt": "2024-06-01T00:00:00+01:00",
             "sections": ["Scouts"],
@@ -601,7 +607,7 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_role("combobox", name="Year")).to_be_focused()
 
     def open_year_only_matches(self):
-        match = {"existing": "ticket", "title": "Picnic", "sections": ["Cubs"], "year": 1996}
+        match = {"existing": "folder", "title": "Picnic", "sections": ["Cubs"], "year": 1996}
         self.page.route("**/api/album-matches?year=1996", lambda r: r.fulfill(json={"matches": [match]}))
         self.open_new_event()
         self.page.get_by_label("I only know the year").check()
@@ -687,14 +693,12 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.locator("#destination-title")).to_have_text("Walk")
         self.assertEqual(len(calls), 1)
 
-    def open_drive_event_list(self):
+    def test_change_refreshes_stale_drive_choices_but_reuses_recent_results(self):
         self.page.clock.install(time="2024-07-01T12:00:00Z")
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [REFRESHED]}))
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [SAVED]}), times=1)
         self.page.goto("/photos/")
 
-    def test_change_refreshes_expired_drive_choices_but_reuses_recent_results(self):
-        self.open_drive_event_list()
         row = self.page.locator(".event")
         change = self.page.get_by_role("button", name="Change")
         row.click()
@@ -704,35 +708,6 @@ class PhotoTests(BrowserTestCase):
         self.page.clock.fast_forward(61 * 60 * 1000)
         change.click()
         expect(row).to_contain_text("Hill walk")
-
-    def test_forward_refreshes_an_expired_drive_album(self):
-        self.open_drive_event_list()
-        self.page.get_by_role("button", name="Walk").click()
-        self.page.go_back()
-        expect(self.page.get_by_role("searchbox")).to_be_visible()
-        self.page.clock.fast_forward(61 * 60 * 1000)
-        self.page.go_forward()
-        expect(self.page.get_by_role("button", name="Hill walk")).to_be_visible()
-
-    def test_idle_drive_choices_refresh_before_selection(self):
-        self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [REFRESHED]}))
-        self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [SAVED]}), times=1)
-
-        def check_refresh(panel, focus_target):
-            row = self.page.locator(panel).get_by_role("button")
-            expect(row).to_contain_text("Walk")
-            self.page.clock.fast_forward(61 * 60 * 1000)
-            row.press("Enter")
-            expect(row).to_contain_text("Hill walk")
-            expect(self.page.locator(focus_target)).to_be_focused()
-            expect(self.page.locator("#destination-summary")).to_be_hidden()
-
-        self.open_drive_event_list()
-        check_refresh("#events", "#search")
-        self.page.get_by_role("radio", name="New event").check()
-        self.page.get_by_label("Cubs", exact=True).check()
-        self.page.get_by_label("Start date").fill("2024-06-01")
-        check_refresh("#matching-events", "#album-name")
 
     def test_older_album_search_cannot_replace_the_current_result(self):
         delayed = []
@@ -1061,26 +1036,36 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Walk").click()
         expect(self.page.get_by_label("Choose photos")).to_be_visible()
 
-    def test_reselecting_an_expired_album_uses_a_fresh_ticket(self):
+    def test_upload_to_a_year_only_match_after_leaving_the_page_open(self):
         self.page.clock.install(time="2024-07-01T12:00:00Z")
-        self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [REFRESHED]}))
-        self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [SAVED]}), times=1)
-        self.page.route("/api/uploads/batch", lambda r: r.fulfill(status=403, json={"detail": "Expired"}))
-        self.open_new_event()
-        self.page.get_by_label("Cubs", exact=True).check()
-        self.page.get_by_label("Start date").fill("2024-06-01")
+        self.open_year_only_matches()
+        self.mock_successful_upload()
+        self.page.get_by_role("button", name="Picnic").click()
+        self.page.go_back()
+        expect(self.page.get_by_label("Event name", exact=True)).to_be_visible()
+        self.page.clock.fast_forward(61 * 60 * 1000)
+        self.page.go_forward()
+        expect(self.page.get_by_role("heading", name="Picnic")).to_be_visible()
+        self.page.locator("#files").set_input_files(PHOTO)
+        with self.page.expect_request("/api/uploads/batch?event_year=1996") as batch:
+            self.upload.click()
+        self.assertEqual(batch.value.post_data_json, {"existing": "folder", "count": 1})
+        expect(self.photos_heading).to_have_text("1 photo uploaded")
+
+    def test_change_refreshes_unavailable_albums_without_losing_photos(self):
+        self.page.clock.install(time="2024-07-01T12:00:00Z")
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [SAVED]}), times=1)
+        self.page.route(
+            "**/api/uploads/batch*", lambda r: r.fulfill(status=409, json={"detail": "Album unavailable"})
+        )
+        self.page.goto("/photos/")
         self.page.get_by_role("button", name="Walk").click()
         self.page.locator("#files").set_input_files(PHOTO)
-        self.page.clock.fast_forward(61 * 60 * 1000)
         self.upload.click()
-        expect(self.feedback).to_have_text("Expired")
+        expect(self.feedback).to_have_text("Album unavailable")
         self.page.get_by_role("button", name="Change").click()
-        self.page.get_by_role("button", name="Hill walk").click()
-        with self.page.expect_request("/api/uploads/batch") as retry:
-            self.upload.click()
-        body = retry.value.post_data_json
-        assert body is not None
-        self.assertEqual(body["existing"], REFRESHED["existing"])
+        self.page.get_by_role("button", name="Camp").click()
+        expect(self.upload).to_have_text("Upload 1 photo")
 
     def test_removing_a_photo_preserves_the_other_preview(self):
         self.page.goto(EVENT_LINK)

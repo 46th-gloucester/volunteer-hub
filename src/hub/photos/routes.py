@@ -61,7 +61,7 @@ class NewAlbum(BaseModel):
 class UploadBatch(BaseModel):
     event_id: str | None = Field(default=None, min_length=1, max_length=100)
     album: NewAlbum | None = None
-    existing: str | None = Field(default=None, min_length=1, max_length=4096)
+    existing: str | None = Field(default=None, min_length=1, max_length=255)
     count: int = Field(gt=0, le=MAX_FILES, strict=True)
 
     @model_validator(mode="after")
@@ -114,18 +114,27 @@ def manual_destination(album: NewAlbum):
 async def resolve_destination(
     request: Request, batch: UploadBatch, event_year: int | None, root: str
 ) -> tuple[str, str]:
-    if batch.existing:
-        _, existing = uploads.read_ticket(request, batch.existing, "album_match")
-        folder = existing["folder"]
-        await upload_index.prepare_batch(request, root)
-        await drive.verify_folder(request, folder)
-        return folder, existing["prefix"]
-
     if batch.album:
         album, key = manual_destination(batch.album)
+    elif event_year is None:
+        raise HTTPException(422, "Choose an event year.")
+    elif batch.existing:
+        folders = await drive.event_folders(request, root, event_year)
+        for key, folder in folders.items():
+            if folder.id != batch.existing:
+                continue
+            if folder.day and folder.day > datetime.now(LONDON).date():
+                break
+            if key.startswith("live:"):
+                events = await scoutworks.events_for(event_year, request)
+                if any(key == f"live:{event.id}" for event in events):
+                    break
+            await upload_index.prepare_batch(request, root)
+            return folder.id, filename_prefix(folder.day or event_year, folder.title)
+        raise HTTPException(
+            409, "This album is no longer available. Select 'Change' and choose another event."
+        )
     else:
-        if event_year is None:
-            raise HTTPException(422, "Choose an event year.")
         events = await scoutworks.events_for(event_year, request)
         event = next((event for event in events if event.id == batch.event_id), None)
         if event is None:
@@ -192,7 +201,7 @@ async def shared_album(link_id: str, request: Request):
 async def event_choices(
     request: Request, years: Sequence[int], *, day: CalendarDate | None = None, year_only: bool = False
 ):
-    config, user = uploads.require(request)
+    uploads.require(request)
     root = binding(request, "GOOGLE_DRIVE_PHOTO_ARCHIVE_ID")
     now = datetime.now(LONDON)
     published = {}
@@ -234,16 +243,9 @@ async def event_choices(
                     continue
             elif year_only or date > now.date() or (day and abs((date - day).days) > 1):
                 continue
-            prefix = filename_prefix(date or year, folder.title)
-            ticket = auth.sign_token(
-                {"sub": user.sub, "root": root, "folder": folder.id, "prefix": prefix},
-                config,
-                "album_match",
-                3600,
-            )
             saved.append(
                 {
-                    "existing": ticket,
+                    "existing": folder.id,
                     "folder_url": drive.FOLDER_URL + folder.id,
                     "title": folder.title,
                     "sections": folder.sections,
@@ -267,7 +269,7 @@ async def events(request: Request, year: scoutworks.EventYear) -> dict[str, list
 @router.get("/album-matches")
 async def album_matches(
     request: Request, day: CalendarDate | None = None, year: scoutworks.EventYear | None = None
-):
+) -> dict[str, list[Any]]:
     if year is not None and day is None:
         return {"matches": await event_choices(request, (year,), year_only=True)}
     today = datetime.now(LONDON).date()

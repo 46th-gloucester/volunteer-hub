@@ -101,7 +101,7 @@ class UploadBatchTests(UploadTestCase):
                 self.assertEqual(self.post_batch(event_year=2026, **destination).status_code, 422)
         self.create_folder.assert_not_awaited()
 
-    def test_existing_album_tickets_reuse_the_verified_folder_and_filename_prefix(self):
+    def test_existing_albums_use_the_current_drive_folder_and_filename_prefix(self):
         folders = {
             "manual:hike": drive.EventFolder("dated", ["Cubs"], date(2024, 7, 1), "Hike"),
             "manual:picnic": drive.EventFolder("old", ["Cubs"], None, "Group picnic"),
@@ -118,24 +118,52 @@ class UploadBatchTests(UploadTestCase):
             self.assertIsNone(undated["startsAt"])
             (suggested,) = self.client.get("/api/album-matches?day=2024-07-01").json()["matches"]
 
+        folders["manual:hike"] = folders["manual:hike"]._replace(title="Hill walk")
         for source, choice, folder, prefix in [
             ("year", historical, "old", "2024_Group-picnic"),
             ("browse year only", undated, "old", "2024_Group-picnic"),
-            ("browse", browsed, "dated", "2024-07-01_Hike"),
-            ("day", suggested, "dated", "2024-07-01_Hike"),
+            ("browse", browsed, "dated", "2024-07-01_Hill-walk"),
+            ("day", suggested, "dated", "2024-07-01_Hill-walk"),
         ]:
-            with self.subTest(source=source), patch.object(drive, "verify_folder") as verify:
-                claims = self.batch_claims(self.post_batch(existing=choice["existing"]))
+            with self.subTest(source=source), patch.object(drive, "event_folders", return_value=folders):
+                claims = self.batch_claims(
+                    self.post_batch(existing=choice["existing"], event_year=choice["year"])
+                )
                 self.assertEqual(claims["prefix"], prefix)
                 self.assertEqual(claims["folder"], folder)
                 self.assertEqual(choice["folder_url"], drive.FOLDER_URL + folder)
-                verify.assert_awaited_once_with(ANY, folder)
                 self.create_folder.assert_not_awaited()
 
-    def test_raw_folder_id_cannot_reserve_upload_numbers(self):
-        invalid = self.post_batch(existing="folder")
-        self.assertEqual(invalid.status_code, 403)
-        self.assertIn("Change", invalid.json()["detail"])
+    def test_unavailable_albums_cannot_reserve_upload_numbers(self):
+        folders = {
+            "manual:future": drive.EventFolder("future", ["Cubs"], date(2024, 7, 2), "Walk"),
+            "live:camp": drive.EventFolder("old", ["Cubs"], date(2024, 6, 1), "Camp"),
+        }
+        event = Event(id="camp", title="Camp", startsAt="2024-07-02T12:00:00Z", endsAt=None, sections=[])
+        with (
+            patch("src.hub.photos.routes.datetime") as clock,
+            patch("src.hub.scoutworks.events_for", return_value=[event]),
+            patch.object(drive, "event_folders", return_value=folders),
+        ):
+            clock.now.return_value = datetime(2024, 7, 1, tzinfo=UTC)
+            for folder in ("missing", "future", "old"):
+                with self.subTest(folder=folder):
+                    response = self.post_batch(existing=folder, event_year=2024)
+                    self.assertEqual(response.status_code, 409)
+                    self.assertIn("Change", response.json()["detail"])
+        self.assertIsNone(self.db.execute("SELECT next_number FROM counters").fetchone())
+
+    def test_existing_album_must_belong_to_the_selected_year_and_archive(self):
+        album = {
+            "id": "walk",
+            "parents": ["other-year"],
+            "name": "Walk (Cubs)",
+            "appProperties": {"album": "manual:walk", "sections": '["Cubs"]'},
+        }
+        pages = [{"files": [{"id": "year"}]}, {"files": [album]}]
+        with patch.object(drive, "request_json", side_effect=pages):
+            response = self.post_batch(existing="walk", event_year=2024)
+        self.assertEqual(response.status_code, 409)
         self.assertIsNone(self.db.execute("SELECT next_number FROM counters").fetchone())
 
     def test_invalid_batch_sizes_are_rejected(self):
