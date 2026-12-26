@@ -50,6 +50,10 @@ class AlbumDestinationTests(unittest.TestCase):
     def test_filename_falls_back_when_title_has_no_words(self):
         self.assertEqual(filename_prefix(date(2026, 7, 1), "\U0001f389"), "2026-07-01_Untitled")
 
+    def test_scoutworks_section_names_are_preserved(self):
+        self.event.sections = [Section(name="Cubs/Scouts"), Section(name="Cubs-Scouts")]
+        self.assertEqual(event_destination(self.event).sections, ["Cubs-Scouts", "Cubs/Scouts"])
+
     def test_event_sections_are_unique_and_in_group_order(self):
         self.event.sections = [Section(name=name) for name in ("Scouts", "Cubs", "Scouts")]
         with patch.object(group, "album_sections", ("Cubs", "Scouts")):
@@ -299,9 +303,9 @@ class AlbumLinkTests(UploadTestCase):
         with patch.object(drive, "request_json", side_effect=HTTPException(502)):
             self.assertEqual(self.client.get(url).status_code, 502)
 
-    def test_shared_link_reuses_an_album_reserved_before_flattening(self):
+    def test_shared_link_continues_numbering_in_a_reserved_album(self):
         url = self.share_link(self.album)
-        slot = "album:manual:2abbb56da5c3f564f58bf3164a4b111a80e04b27ddc9c2af9aa168aa0e538542"
+        slot = "album:manual:e09a26d298feb643bbe74d786d8901ec10e2b89611be9a373c44c45e77dd6088"
         self.db.execute("INSERT INTO folders (root_id, slot, folder_id) VALUES (?, ?, 'walk')", (ROOT, slot))
         self.db.execute(
             "INSERT INTO counters (root_id, folder_id, next_number) VALUES (?, 'walk', 42)", (ROOT,)

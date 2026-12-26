@@ -100,15 +100,14 @@ def filename_prefix(stamp: CalendarDate | int, title: str) -> str:
 
 def event_destination(event: scoutworks.Event) -> drive.Album:
     day = event.startsAt.astimezone(LONDON).date()
-    sections = ordered_sections({sanitise_folder_name(section.name) for section in event.sections})
+    sections = ordered_sections({section.name for section in event.sections})
     return drive.Album(day.year, sections, day, sanitise_folder_name(event.title))
 
 
 def manual_destination(album: NewAlbum):
     destination = drive.Album(album.year, album.sections, album.date, album.name)
-    # Shared links and D1 reservations use the original section-based identity.
-    parts = ["Photos", str(album.year), drive.section_label(album.sections), destination.label]
-    key = "manual:" + hashlib.sha256("\0".join(parts).encode()).hexdigest()
+    path = f"{album.year}/{destination.name}"
+    key = "manual:" + hashlib.sha256(path.encode()).hexdigest()
     return destination, key
 
 

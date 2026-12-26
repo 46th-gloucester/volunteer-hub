@@ -101,12 +101,9 @@ class Album(NamedTuple):
     title: str
 
     @property
-    def label(self) -> str:
-        return f"{self.day} {self.title}" if self.day else self.title
-
-    @property
     def name(self) -> str:
-        return f"{self.label} ({section_label(self.sections)})"
+        label = f"{self.day} {self.title}" if self.day else self.title
+        return f"{label} ({section_label(self.sections)})"
 
 
 class EventFolder(NamedTuple):
