@@ -156,6 +156,18 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Walk").click()
         expect(link).to_be_hidden()
 
+    def test_shared_event_keeps_its_year_when_the_undated_filter_is_restored(self):
+        self.page.add_init_script("navigator.share = async ({url}) => window.shared = url")
+
+        def restore_filter(route):
+            self.page.locator("#event-month").select_option("undated", force=True)
+            route.fulfill(json={"events": [EVENT]})
+
+        self.page.route("**/api/events?year=2024", restore_filter)
+        self.page.goto(EVENT_LINK)
+        self.page.get_by_role("button", name="Share", exact=True).click()
+        self.assertEqual(self.page.evaluate("window.shared"), "https://hub.test" + EVENT_LINK)
+
     def test_share_copies_the_link_when_native_sharing_is_unavailable(self):
         self.page.add_init_script("""
             navigator.share = undefined;

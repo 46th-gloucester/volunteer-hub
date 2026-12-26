@@ -216,6 +216,7 @@ export function createPicker(config, onChange) {
     }
     if (request !== eventRequest) return;
     request.events = data.events.filter(event => event.startsAt).reverse();
+    for (const event of request.events) event.year = year;
     request.undated = data.events.filter(event => !event.startsAt);
     request.undated.sort((a, b) => a.title.localeCompare(b.title, "en-GB"));
     renderEvents();
@@ -273,7 +274,6 @@ export function createPicker(config, onChange) {
     list.replaceChildren(divider);
     const dated = month === "undated" ? [] : eventRequest.events;
     for (const event of dated) {
-      event.year = year;
       const start = new Date(event.startsAt);
       const date = londonDate.format(start);
       const ongoing = showToday && date < today && Date.parse(event.endsAt) > renderTime;
