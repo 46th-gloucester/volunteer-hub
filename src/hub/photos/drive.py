@@ -1,10 +1,10 @@
 import json
-import re
 from datetime import date
 from typing import NamedTuple
 from urllib.parse import urlencode, urlsplit
 
 from fastapi import HTTPException
+from pydantic import TypeAdapter
 
 from .. import google, http
 from ..config import binding
@@ -14,7 +14,7 @@ API = "https://www.googleapis.com/drive/v3/"
 FOLDER_URL = "https://drive.google.com/drive/folders/"
 DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
 MAX_ALBUM_PAGES = 5
-ALBUM_DATE_PREFIX = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2} ")
+SECTIONS = TypeAdapter(list[str])
 DUPLICATE_FOLDERS = "Duplicate album folders found. Ask a group admin to check them."
 
 
@@ -88,9 +88,27 @@ async def find_folder(request, query: str) -> str | None:
     return found
 
 
+def section_label(names: list[str]) -> str:
+    if len(names) == 1:
+        return names[0]
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+class Album(NamedTuple):
+    year: int
+    sections: list[str]
+    day: date | None
+    title: str
+
+    @property
+    def name(self) -> str:
+        label = f"{self.day} {self.title}" if self.day else self.title
+        return f"{label} ({section_label(self.sections)})"
+
+
 class EventFolder(NamedTuple):
     id: str
-    section: str
+    sections: list[str]
     day: date | None
     title: str
 
@@ -101,34 +119,27 @@ async def event_folders(request, root_id, year: int):
     if not year_folder:
         return {}
 
-    sections = {
-        folder["id"]: folder["name"]
-        async for folder in list_folders(request, f"'{year_folder}' in parents", "id,name")
-    }
-    if not sections:
-        return {}
-
-    parents = " or ".join(f"'{folder_id}' in parents" for folder_id in sections)
-    query = f"({parents}) and appProperties has {{ key='hubRoot' and value='{root}' }}"
+    query = f"'{year_folder}' in parents and appProperties has {{ key='hubRoot' and value='{root}' }}"
+    folder_ids = {}
     albums = {}
     async for folder in list_folders(request, query, "id,name,parents,appProperties"):
-        key = folder.get("appProperties", {}).get("album", "")
-        if not key.startswith(("manual:", "live:")):
+        props = folder.get("appProperties", {})
+        key = props.get("album", "")
+        if not key.startswith(("manual:", "live:")) or folder.get("parents") != [year_folder]:
             continue
-        parent_ids = folder.get("parents")
-        if not parent_ids or parent_ids[0] not in sections:
-            continue
-        name = folder["name"]
-        stamp, _, title = name.partition(" ")
-        try:
-            day = date.fromisoformat(stamp) if ALBUM_DATE_PREFIX.match(name) and title else None
-        except ValueError:
-            day = None
-        if day and day.year != year:
-            continue
-        if key in albums and albums[key].id != folder["id"]:
+        if folder_ids.setdefault(key, folder["id"]) != folder["id"]:
             raise HTTPException(409, DUPLICATE_FOLDERS)
-        albums[key] = EventFolder(folder["id"], sections[parent_ids[0]], day, title if day else name)
+        try:
+            sections = SECTIONS.validate_json(props.get("sections", ""))
+            day = date.fromisoformat(props["date"]) if "date" in props else None
+        except ValueError:
+            continue
+        if not sections or not all(sections) or (day and day.year != year):
+            continue
+        title = folder["name"].removesuffix(f" ({section_label(sections)})")
+        if day:
+            title = title.removeprefix(f"{day} ")
+        albums[key] = EventFolder(folder["id"], sections, day, title)
     return albums
 
 
@@ -146,7 +157,7 @@ async def cached_folder_is_valid(request, folder_id: str) -> bool:
     return True
 
 
-async def get_or_create_album(request, path, key):
+async def get_or_create_album(request, album: Album, key: str):
     root_id = binding(request, "GOOGLE_DRIVE_PHOTO_ARCHIVE_ID")
     slot = "album:" + key
     cached = await upload_index.find_folder(request, root_id, slot)
@@ -165,24 +176,23 @@ async def get_or_create_album(request, path, key):
             raise HTTPException(409, "The album changed. Please try again.")
         return folder
 
-    parent = root_id
-    for name in path[:-1]:
-        child = await find_folder(request, f"'{parent}' in parents and name='{escape_query_value(name)}'")
-        if child:
-            parent = child
-            continue
+    properties = {"hubRoot": root_id, "album": key, "sections": SECTIONS.dump_json(album.sections).decode()}
+    if album.day:
+        properties["date"] = album.day.isoformat()
+    if any(len(name) + len(value.encode()) > 124 for name, value in properties.items()):
+        raise HTTPException(422, "Event details are too long for Drive. Contact a group admin.")
 
-        folder_key = f"path:{parent}/{name}"
-        folder = await upload_index.find_folder(request, root_id, folder_key)
-        if not folder:
-            folder = await upload_index.reserve_folder(request, root_id, folder_key, await new_id(request))
-        await create_folder(request, folder, parent, name)
-        parent = folder
+    year = str(album.year)
+    parent = await find_folder(request, f"'{root_id}' in parents and name='{year}'")
+    if not parent:
+        year_slot = f"path:{root_id}/{year}"
+        parent = await upload_index.find_folder(request, root_id, year_slot)
+        if not parent:
+            parent = await upload_index.reserve_folder(request, root_id, year_slot, await new_id(request))
+        await create_folder(request, parent, root_id, year)
 
     folder = cached or await upload_index.reserve_folder(request, root_id, slot, await new_id(request))
-    await create_folder(
-        request, folder, parent, path[-1], album_properties={"hubRoot": root_id, "album": key}
-    )
+    await create_folder(request, folder, parent, album.name, album_properties=properties)
     await verify_folder(request, folder)
     return folder
 

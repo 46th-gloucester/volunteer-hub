@@ -9,7 +9,7 @@ from upload_helpers import ROOT, UploadTestCase
 from src.hub import auth
 from src.hub.group import group
 from src.hub.photos import drive, uploads
-from src.hub.photos.routes import NewAlbum, event_destination, sanitise_folder_name, section_folder
+from src.hub.photos.routes import NewAlbum, event_destination, filename_prefix, sanitise_folder_name
 from src.hub.scoutworks import Event, Section
 
 
@@ -26,37 +26,28 @@ class AlbumDestinationTests(unittest.TestCase):
     def test_configured_sections_work_together(self):
         sections = group.album_sections
         self.assertNotIn("Whole Group", sections)
-        for name in sections:
-            with self.subTest(name=name):
-                self.assertEqual(sanitise_folder_name(name), name)
         album = NewAlbum(name="Camp", sections=list(reversed(sections)), year=group.founding_year)
         self.assertEqual(album.sections, list(sections))
-        self.assertLessEqual(len(section_folder(album.sections)), 120)
+        self.assertLessEqual(len(b"sections") + len(drive.SECTIONS.dump_json(album.sections)), 124)
 
-    def test_london_date_is_used_for_folder_and_filename(self):
-        path, prefix = event_destination(self.event)
-        self.assertEqual(path, ["Photos", "2026", "Whole Group", "2026-07-01 Camp"])
-        self.assertEqual(prefix, "2026-07-01_Camp")
-
-    def test_folder_and_filename_handle_punctuation(self):
-        self.event.title = "Walk / climb"
-        path, prefix = event_destination(self.event)
-        self.assertEqual(path[-1], "2026-07-01 Walk - climb")
-        self.assertEqual(prefix, "2026-07-01_Walk-climb")
+    def test_event_without_sections_defaults_to_whole_group(self):
+        self.assertEqual(event_destination(self.event).sections, ["Whole Group"])
 
     def test_folder_truncation_removes_trailing_full_stop(self):
         self.assertEqual(sanitise_folder_name("A" * 119 + ".extra"), "A" * 119)
 
     def test_filename_falls_back_when_title_has_no_words(self):
-        self.event.title = "\U0001f389"
-        _, prefix = event_destination(self.event)
-        self.assertEqual(prefix, "2026-07-01_Untitled")
+        self.assertEqual(filename_prefix(date(2026, 7, 1), "\U0001f389"), "2026-07-01_Untitled")
+
+    def test_scoutworks_section_names_are_preserved(self):
+        self.event.sections = [Section(name="Cubs/Scouts"), Section(name="Cubs-Scouts")]
+        self.assertEqual(event_destination(self.event).sections, ["Cubs-Scouts", "Cubs/Scouts"])
 
     def test_event_sections_are_unique_and_in_group_order(self):
         self.event.sections = [Section(name=name) for name in ("Scouts", "Cubs", "Scouts")]
         with patch.object(group, "album_sections", ("Cubs", "Scouts")):
-            path, _ = event_destination(self.event)
-        self.assertEqual(path[2], "Cubs and Scouts")
+            album = event_destination(self.event)
+        self.assertEqual(album.sections, ["Cubs", "Scouts"])
 
 
 class UploadBatchTests(UploadTestCase):
@@ -112,8 +103,8 @@ class UploadBatchTests(UploadTestCase):
 
     def test_existing_album_tickets_reuse_the_verified_folder_and_filename_prefix(self):
         folders = {
-            "manual:hike": drive.EventFolder("dated", "Cubs", date(2024, 7, 1), "Hike"),
-            "manual:picnic": drive.EventFolder("old", "Cubs", None, "Group picnic"),
+            "manual:hike": drive.EventFolder("dated", ["Cubs"], date(2024, 7, 1), "Hike"),
+            "manual:picnic": drive.EventFolder("old", ["Cubs"], None, "Group picnic"),
         }
         with (
             patch.object(drive, "event_folders", return_value=folders),
@@ -177,8 +168,8 @@ class UploadBatchTests(UploadTestCase):
     def test_event_batch_uses_stable_id_and_dated_filename(self):
         camp = Event(
             id="camp",
-            title="Autumn camp",
-            startsAt="2026-10-16T17:00:00Z",
+            title="Autumn / camp",
+            startsAt="2026-10-15T23:30:00Z",
             endsAt=None,
             sections=[{"id": "c", "name": "Cubs"}],
         )
@@ -186,9 +177,10 @@ class UploadBatchTests(UploadTestCase):
         with patch("src.hub.scoutworks.events_for", return_value=[walk, camp]):
             response = self.post_batch(event_id="camp", event_year=2026)
         data = self.batch_claims(response)
-        path, key = self.create_folder.call_args.args[1:]
+        album, key = self.create_folder.call_args.args[1:]
         self.assertEqual(key, "live:camp")
-        self.assertEqual(path, ["2026", "Cubs", "2026-10-16 Autumn camp"])
+        self.assertEqual(album.year, 2026)
+        self.assertEqual(album.name, "2026-10-16 Autumn - camp (Cubs)")
         self.assertEqual(data["folder"], "drive-folder")
         self.assertEqual(uploads.upload_name(data, 0), "2026-10-16_Autumn-camp_001.jpg")
 
@@ -198,18 +190,18 @@ class UploadBatchTests(UploadTestCase):
         return self.create_folder.call_args.args[1:]
 
     def test_album_accepts_the_founding_year(self):
-        path, _ = self.album_destination(year=group.founding_year)
-        self.assertEqual(path[0], str(group.founding_year))
+        album, _ = self.album_destination(year=group.founding_year)
+        self.assertEqual(album.year, group.founding_year)
 
     def test_album_date_changes_the_folder_identity_and_filename_prefix(self):
         undated = self.batch_claims(self.post_batch(album=self.album))
-        path, key = self.create_folder.call_args.args[1:]
-        self.assertEqual(path, ["2024", "Cubs", "Woodland walk"])
+        album, key = self.create_folder.call_args.args[1:]
+        self.assertEqual(album.name, "Woodland walk (Cubs)")
         self.assertEqual(undated["prefix"], "2024_Woodland-walk")
 
         dated = self.batch_claims(self.post_batch(album={**self.album, "date": "2024-06-01"}))
-        dated_path, dated_key = self.create_folder.call_args.args[1:]
-        self.assertEqual(dated_path[-1], "2024-06-01 Woodland walk")
+        dated_album, dated_key = self.create_folder.call_args.args[1:]
+        self.assertEqual(dated_album.name, "2024-06-01 Woodland walk (Cubs)")
         self.assertEqual(dated["prefix"], "2024-06-01_Woodland-walk")
         self.assertNotEqual(key, dated_key)
 
@@ -219,11 +211,11 @@ class UploadBatchTests(UploadTestCase):
         self.assertNotEqual(key, self.album_destination(sections=["Scouts"])[1])
 
     def test_joint_albums_follow_group_order(self):
-        path, key = self.album_destination(sections=["Scouts", "Cubs"])
-        self.assertEqual(path[1], "Cubs and Scouts")
-        self.assertEqual((path, key), self.album_destination(sections=["Cubs", "Scouts"]))
-        path, _ = self.album_destination(sections=["Music", "Scouts", "Cubs"])
-        self.assertEqual(path[1], "Cubs, Scouts and Music")
+        album, key = self.album_destination(sections=["Scouts", "Cubs"])
+        self.assertEqual(album.name, "Woodland walk (Cubs and Scouts)")
+        self.assertEqual((album, key), self.album_destination(sections=["Cubs", "Scouts"]))
+        album, _ = self.album_destination(sections=["Music", "Scouts", "Cubs"])
+        self.assertEqual(album.name, "Woodland walk (Cubs, Scouts and Music)")
 
     @patch("src.hub.photos.routes.datetime")
     def test_invalid_album_details_are_rejected(self, clock):
@@ -282,7 +274,7 @@ class AlbumLinkTests(UploadTestCase):
         url = self.share_link(self.album)
         with (
             patch.object(drive, "find_folder", return_value=None),
-            patch.object(drive, "new_id", side_effect=["year", "section", "walk"]),
+            patch.object(drive, "new_id", side_effect=["year", "walk"]),
             patch.object(drive, "create_folder"),
             patch.object(drive, "verify_folder"),
         ):
@@ -301,10 +293,25 @@ class AlbumLinkTests(UploadTestCase):
         with patch.object(drive, "request_json", side_effect=HTTPException(502)):
             self.assertEqual(self.client.get(url).status_code, 502)
 
+    def test_shared_link_continues_numbering_in_a_reserved_album(self):
+        url = self.share_link(self.album)
+        slot = "album:manual:e09a26d298feb643bbe74d786d8901ec10e2b89611be9a373c44c45e77dd6088"
+        self.db.execute("INSERT INTO folders (root_id, slot, folder_id) VALUES (?, ?, 'walk')", (ROOT, slot))
+        self.db.execute(
+            "INSERT INTO counters (root_id, folder_id, next_number) VALUES (?, 'walk', 42)", (ROOT,)
+        )
+        with patch.object(drive, "verify_folder"):
+            self.assertEqual(self.client.get(url).json()["folder_url"], drive.FOLDER_URL + "walk")
+            response = self.client.post("/api/uploads/batch", json=self.batch)
+        self.assertEqual(response.json()["folder_url"], drive.FOLDER_URL + "walk")
+        claims = auth.verify_token(response.json()["album"], CONFIG, "album")
+        assert claims is not None
+        self.assertEqual(claims["first"], 42)
+
     def test_failed_folder_creation_keeps_the_shared_draft(self):
         url = self.share_link(self.album)
         with (
-            patch.object(drive, "find_folder", side_effect=[None, "year", "section"]),
+            patch.object(drive, "find_folder", side_effect=[None, "year"]),
             patch.object(drive, "new_id", return_value="walk"),
             patch.object(drive, "create_folder", side_effect=HTTPException(502)),
             patch.object(drive, "request_json") as remote,
@@ -349,10 +356,10 @@ class EventMatchingTests(UploadTestCase):
         walk = Event(id="walk", title="Walk", sections=[], startsAt="2024-01-02T10:00:00Z", endsAt=None)
         old = camp.model_copy(update={"id": "old", "endsAt": None})
         folders = {
-            "manual:hike": drive.EventFolder("a", "Cubs", date(2023, 12, 31), "Hike"),
-            "manual:trip": drive.EventFolder("b", "Cubs", date(2023, 12, 30), "Trip"),
+            "manual:hike": drive.EventFolder("a", ["Cubs"], date(2023, 12, 31), "Hike"),
+            "manual:trip": drive.EventFolder("b", ["Cubs"], date(2023, 12, 30), "Trip"),
         }
-        picnic = drive.EventFolder("c", "Cubs", date(2024, 1, 1), "Picnic")
+        picnic = drive.EventFolder("c", ["Cubs"], date(2024, 1, 1), "Picnic")
         with (
             patch("src.hub.scoutworks.events_for", side_effect=[[old, camp], [camp, walk]]) as events,
             patch.object(drive, "event_folders", side_effect=[folders, {"manual:picnic": picnic}]) as albums,
@@ -371,8 +378,8 @@ class EventMatchingTests(UploadTestCase):
     def test_new_year_matches_reject_conflicting_folders_for_one_event(self):
         camp = Event(id="camp", title="Camp", sections=[], startsAt="2023-12-31T10:00:00Z", endsAt=None)
         folders = [
-            {"live:camp": drive.EventFolder("first", "Cubs", date(2023, 12, 31), "Camp")},
-            {"live:camp": drive.EventFolder("second", "Cubs", date(2024, 1, 1), "Camp")},
+            {"live:camp": drive.EventFolder("first", ["Cubs"], date(2023, 12, 31), "Camp")},
+            {"live:camp": drive.EventFolder("second", ["Cubs"], date(2024, 1, 1), "Camp")},
         ]
         with (
             patch("src.hub.scoutworks.events_for", side_effect=[[camp], []]),
@@ -385,8 +392,8 @@ class EventMatchingTests(UploadTestCase):
     def test_rescheduled_event_cannot_be_selected_through_its_old_folder(self):
         event = Event(id="camp", title="Camp", sections=[], startsAt="2024-07-02T10:00:00Z", endsAt=None)
         folders = {
-            "live:camp": drive.EventFolder("old", "Cubs", date(2024, 7, 1), "Camp"),
-            "manual:walk": drive.EventFolder("id", "Cubs", date(2024, 7, 2), "Walk"),
+            "live:camp": drive.EventFolder("old", ["Cubs"], date(2024, 7, 1), "Camp"),
+            "manual:walk": drive.EventFolder("id", ["Cubs"], date(2024, 7, 2), "Walk"),
         }
         with (
             patch("src.hub.photos.routes.datetime", wraps=datetime) as clock,
@@ -409,9 +416,9 @@ class EventMatchingTests(UploadTestCase):
             sections=[Section(name="Cubs")],
         )
         folders = {
-            "live:camp": drive.EventFolder("linked", "Scouts", date(2024, 7, 1), "Old title"),
-            "manual:hike": drive.EventFolder("folder", "Cubs and Scouts", date(2024, 7, 2), "Hike"),
-            "manual:picnic": drive.EventFolder("old", "Cubs", None, "Group picnic"),
+            "live:camp": drive.EventFolder("linked", ["Scouts"], date(2024, 7, 1), "Old title"),
+            "manual:hike": drive.EventFolder("folder", ["Cubs", "Scouts"], date(2024, 7, 2), "Hike"),
+            "manual:picnic": drive.EventFolder("old", ["Cubs"], None, "Group picnic"),
         }
         camp = ("camp", "Camp", ["Cubs"], drive.FOLDER_URL + "linked")
         hike = (None, "Hike", ["Cubs", "Scouts"], drive.FOLDER_URL + "folder")
