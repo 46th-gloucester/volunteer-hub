@@ -49,7 +49,7 @@ class NewAlbum(BaseModel):
         today = datetime.now(LONDON).date()
         if not group.founding_year <= self.year <= today.year:
             raise ValueError(f"Choose a year between {group.founding_year} and {today.year}")
-        if not self.date and drive.ALBUM_DATE_PREFIX.match(self.name):
+        if not self.date and re.match(r"^[0-9]{4}-[0-9]{2}-[0-9]{2} ", self.name):
             raise ValueError("Leave the date out of the event name")
         if self.date and self.date.year != self.year:
             raise ValueError("The album date and year must match")
@@ -88,12 +88,6 @@ def ordered_sections(names: set[str]) -> list[str]:
     return ordered
 
 
-def section_folder(names: list[str]) -> str:
-    if len(names) == 1:
-        return names[0]
-    return f"{', '.join(names[:-1])} and {names[-1]}"
-
-
 def sanitise_folder_name(text: str) -> str:
     cleaned = INVALID_FOLDER_CHARS.sub("-", text).lstrip(" .")
     return cleaned[:120].rstrip(" .") or "Untitled"
@@ -104,19 +98,18 @@ def filename_prefix(stamp: CalendarDate | int, title: str) -> str:
     return f"{stamp}_{label}"
 
 
-def event_destination(event: scoutworks.Event) -> tuple[list[str], str]:
+def event_destination(event: scoutworks.Event) -> drive.Album:
     day = event.startsAt.astimezone(LONDON).date()
-    sections = ordered_sections({section.name for section in event.sections})
-    title = sanitise_folder_name(event.title)
-    path = ["Photos", str(day.year), sanitise_folder_name(section_folder(sections)), f"{day} {title}"]
-    return path, filename_prefix(day, title)
+    sections = ordered_sections({sanitise_folder_name(section.name) for section in event.sections})
+    return drive.Album(day.year, sections, day, sanitise_folder_name(event.title))
 
 
 def manual_destination(album: NewAlbum):
-    label = f"{album.date} {album.name}" if album.date else album.name
-    path = ["Photos", str(album.year), section_folder(album.sections), label]
-    key = "manual:" + hashlib.sha256("\0".join(path).encode()).hexdigest()
-    return path, key
+    destination = drive.Album(album.year, album.sections, album.date, album.name)
+    # Shared links and D1 reservations use the original section-based identity.
+    parts = ["Photos", str(album.year), drive.section_label(album.sections), destination.label]
+    key = "manual:" + hashlib.sha256("\0".join(parts).encode()).hexdigest()
+    return destination, key
 
 
 async def resolve_destination(
@@ -130,9 +123,7 @@ async def resolve_destination(
         return folder, existing["prefix"]
 
     if batch.album:
-        album = batch.album
-        path, key = manual_destination(album)
-        prefix = filename_prefix(album.date or album.year, album.name)
+        album, key = manual_destination(batch.album)
     else:
         if event_year is None:
             raise HTTPException(422, "Choose an event year.")
@@ -142,12 +133,12 @@ async def resolve_destination(
             raise HTTPException(404, "That event is no longer available. Choose an event again.")
         if event.startsAt > datetime.now(LONDON):
             raise HTTPException(422, "This event hasn't started yet. You can upload photos once it begins.")
-        path, prefix = event_destination(event)
+        album = event_destination(event)
         key = f"live:{event.id}"
 
     await upload_index.prepare_batch(request, root)
-    folder = await drive.get_or_create_album(request, path[1:], key)
-    return folder, prefix
+    folder = await drive.get_or_create_album(request, album, key)
+    return folder, filename_prefix(album.day or album.year, album.title)
 
 
 @router.post("/album-links")
@@ -256,7 +247,7 @@ async def event_choices(
                     "existing": ticket,
                     "folder_url": drive.FOLDER_URL + folder.id,
                     "title": folder.title,
-                    "sections": re.split(", | and ", folder.section),
+                    "sections": folder.sections,
                     "year": year,
                     "startsAt": datetime.combine(date, datetime.min.time(), LONDON) if date else None,
                 }
