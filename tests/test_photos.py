@@ -1064,7 +1064,11 @@ class PhotoTests(BrowserTestCase):
         self.upload.click()
         expect(self.feedback).to_have_text("Album unavailable")
         self.page.get_by_role("button", name="Change").click()
-        self.page.get_by_role("button", name="Camp").click()
+        camp = self.page.get_by_role("button", name="Camp")
+        expect(camp).to_be_visible()
+        self.page.go_forward()
+        expect(camp).to_be_visible()
+        camp.click()
         expect(self.upload).to_have_text("Upload 1 photo")
 
     def test_removing_a_photo_preserves_the_other_preview(self):

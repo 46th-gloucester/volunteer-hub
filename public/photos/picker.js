@@ -227,6 +227,7 @@ export function createPicker(config, onChange) {
     const end = new Date(event.endsAt);
     let sections = event.sections.join(" · ") || "Whole Group";
     const button = $("event-row").content.firstElementChild.cloneNode(true);
+    button.onclick = () => chooseDestination(event);
     button.querySelector("strong").textContent = event.title;
     if (start) {
       const parts = dateFormat.formatToParts(start);
@@ -258,7 +259,6 @@ export function createPicker(config, onChange) {
     const button = eventRow(event, start);
     if (!start) button.setAttribute("aria-describedby", heading.id);
     button.dataset.search = (event.title + " " + (event.sections.join(" ") || "Whole Group")).toLowerCase();
-    button.onclick = () => chooseDestination(event);
     return button;
   }
 
@@ -433,9 +433,7 @@ export function createPicker(config, onChange) {
     for (const match of matches) {
       const shared = match.sections.some((name) => name === "Whole Group" || sections.includes(name));
       if (!wholeGroup && match.sections.length && !shared) continue;
-      const button = eventRow(match, match.startsAt ? new Date(match.startsAt) : null);
-      button.onclick = () => chooseDestination(match);
-      matchingEvents.append(button);
+      matchingEvents.append(eventRow(match, match.startsAt ? new Date(match.startsAt) : null));
     }
     panel.hidden = !matchingEvents.childElementCount;
     matchStatus.textContent = "Select an existing event";
@@ -484,19 +482,22 @@ export function createPicker(config, onChange) {
     }
   }
 
-  function invalidateAlbums() {
+  function clearAlbumCache() {
     eventRequest = null;
     lookup = null;
   }
 
   return {
     open,
-    invalidateAlbums,
+    invalidateAlbums() {
+      if (selected.existing) lastChoice = undefined;
+      clearAlbumCache();
+    },
     restore,
     setFolder(url) {
       if (selected.folder_url === url) return;
       selected.folder_url = url;
-      invalidateAlbums();
+      clearAlbumCache();
     },
     get future() { return startsAt > Date.now(); },
     get selected() { return selected; },
