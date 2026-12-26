@@ -108,8 +108,8 @@ class FolderSearchTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("name='2024'", query)
                 return {"files": [{"id": "year"}]}
             self.assertIn("'year' in parents", query)
-            self.assertIn("parents", params["fields"][0])
-            self.assertIn("appProperties", params["fields"][0])
+            for field in ("id", "name", "parents", "appProperties"):
+                self.assertIn(field, params["fields"][0])
             self.assertIn("key='hubRoot'", query)
             self.assertIn(f"value='{ROOT}'", query)
             if not token:
