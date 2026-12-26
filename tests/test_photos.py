@@ -1123,6 +1123,10 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_role("heading", name="Walk")).to_be_visible()
         expect(self.upload).to_have_text("Upload 1 photo")
 
+        self.page.go_back()
+        self.page.go_back()
+        expect(self.page.get_by_role("searchbox")).to_be_visible()
+
     def test_removing_a_photo_preserves_the_other_preview(self):
         self.page.goto(EVENT_LINK)
         self.page.locator("#files").set_input_files([PHOTO, {**PHOTO, "name": "second.png"}])
