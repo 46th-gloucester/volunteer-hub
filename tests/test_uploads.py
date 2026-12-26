@@ -134,6 +134,16 @@ class UploadBatchTests(UploadTestCase):
                 self.assertEqual(choice["folder_url"], drive.FOLDER_URL + folder)
                 self.create_folder.assert_not_awaited()
 
+    def test_saved_album_remains_available_after_event_is_unpublished(self):
+        folders = {"live:camp": drive.EventFolder("camp-folder", ["Cubs"], date(2024, 6, 1), "Camp")}
+        with (
+            patch.object(drive, "event_folders", return_value=folders),
+            patch("src.hub.scoutworks.events_for", return_value=[]),
+        ):
+            claims = self.batch_claims(self.post_batch(existing="camp-folder", event_year=2024))
+        self.assertEqual(claims["folder"], "camp-folder")
+        self.assertEqual(claims["prefix"], "2024-06-01_Camp")
+
     def test_unavailable_albums_cannot_reserve_upload_numbers(self):
         folders = {
             "manual:future": drive.EventFolder("future", ["Cubs"], date(2024, 7, 2), "Walk"),
