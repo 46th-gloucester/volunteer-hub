@@ -1063,6 +1063,11 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         self.upload.click()
         expect(self.feedback).to_have_text("Album unavailable")
+        self.page.get_by_label("Enlarge walk.png").click()
+        self.page.go_back()
+        expect(self.page.get_by_role("dialog")).to_be_hidden()
+        expect(self.feedback).to_have_text("Album unavailable")
+
         self.page.get_by_role("button", name="Change").click()
         camp = self.page.get_by_role("button", name="Camp")
         expect(camp).to_be_visible()

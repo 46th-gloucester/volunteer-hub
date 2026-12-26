@@ -161,7 +161,7 @@ export function createPicker(config, onChange) {
 
   function restore(view, hasPendingPhotos) {
     if (view === "batch" && selected) return;
-    const choice = view === "linked" ? linkedChoice : view === "event" ? lastChoice : null;
+    const choice = view === "linked" ? linkedChoice : view === "event" ? lastChoice ?? selected : null;
     if (choice === selected) return;
     if (change.disabled) {
       // A batch in progress must stay with its original event, including on Retry.
