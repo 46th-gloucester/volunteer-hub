@@ -123,6 +123,8 @@ class UploadBatchTests(UploadTestCase):
             self.assertEqual(historical["title"], "Group picnic")
             scoutworks.assert_not_awaited()
             browsed, undated = self.client.get("/api/events?year=2024").json()["events"]
+            self.assertEqual(undated["year"], 2024)
+            self.assertIsNone(undated["startsAt"])
             (suggested,) = self.client.get("/api/album-matches?day=2024-07-01").json()["matches"]
 
         for source, choice, folder, prefix in [
