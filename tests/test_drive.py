@@ -108,6 +108,7 @@ class FolderSearchTests(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("name='2024'", query)
                 return {"files": [{"id": "year"}]}
             self.assertIn("'year' in parents", query)
+            self.assertIn("parents", params["fields"][0])
             self.assertIn("appProperties", params["fields"][0])
             self.assertIn("key='hubRoot'", query)
             self.assertIn(f"value='{ROOT}'", query)
@@ -236,22 +237,27 @@ class AlbumFolderTests(IndexTestCase):
         self.assertEqual(error.exception.status_code, 422)
         new_id.assert_not_awaited()
 
-    async def test_dated_album_round_trips_through_drive(self):
-        camp = drive.Album(2026, ["Cubs", "Scouts"], date(2026, 7, 1), "Camp")
-        with (
-            patch.object(drive, "find_folder", side_effect=[None, "year", "year"]),
-            patch.object(drive, "new_id", return_value="album"),
-            patch.object(drive, "verify_folder"),
-            patch.object(drive, "request_json") as remote,
-        ):
-            await drive.get_or_create_album(self.request, camp, "live:camp")
-            (creation,) = remote.await_args_list
-            folder = creation.args[3]
-            self.assertEqual(folder["parents"], ["year"])
-            self.assertEqual(folder["name"], "2026-07-01 Camp (Cubs and Scouts)")
-            remote.return_value = {"files": [folder]}
-            found = await drive.event_folders(self.request, ROOT, 2026)
-        self.assertEqual(found["live:camp"], drive.EventFolder("album", camp.sections, camp.day, "Camp"))
+    async def test_album_round_trips_through_drive(self):
+        dated = drive.Album(2026, ["Cubs", "Scouts"], date(2026, 7, 1), "Camp")
+        for key, camp, name in [
+            ("live:camp", dated, "2026-07-01 Camp (Cubs and Scouts)"),
+            ("manual:camp", self.camp, "Camp (Cubs)"),
+        ]:
+            with (
+                self.subTest(key=key),
+                patch.object(drive, "find_folder", side_effect=[None, "year", "year"]),
+                patch.object(drive, "new_id", return_value="album"),
+                patch.object(drive, "verify_folder"),
+                patch.object(drive, "request_json") as remote,
+            ):
+                await drive.get_or_create_album(self.request, camp, key)
+                (creation,) = remote.await_args_list
+                folder = creation.args[3]
+                self.assertEqual(folder["parents"], ["year"])
+                self.assertEqual(folder["name"], name)
+                remote.return_value = {"files": [folder]}
+                found = await drive.event_folders(self.request, ROOT, 2026)
+                self.assertEqual(found[key], drive.EventFolder("album", camp.sections, camp.day, "Camp"))
 
     async def test_album_uses_reserved_year_after_creation_conflict(self):
         await idx.reserve_folder(self.request, ROOT, f"path:{ROOT}/2026", "year")
