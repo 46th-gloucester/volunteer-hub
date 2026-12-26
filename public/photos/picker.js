@@ -171,6 +171,7 @@ export function createPicker(config, onChange) {
     }
     if (view === "linked" && !linkedChoice && !hasPendingPhotos) return location.reload();
     const choice = view === "linked" ? linkedChoice : view === "event" ? lastChoice : null;
+    if (choice && choice === selected) return;
     if (choice) return showSummary(choice);
     if (view) history.replaceState(null, "", chooserUrl());
     showChooser();
