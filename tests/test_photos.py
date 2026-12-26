@@ -1322,7 +1322,7 @@ class PhotoTests(BrowserTestCase):
         expect(self.photos_heading).to_have_text("Add photos")
         expect(self.page.get_by_label("Enlarge walk.png")).to_have_count(0)
 
-    def go_back_during_upload(self):
+    def start_pending_upload(self):
         delayed = []
         self.mock_successful_upload()
         self.page.route("**/api/uploads/batch*", delayed.append)
@@ -1331,6 +1331,10 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         with self.page.expect_request("**/api/uploads/batch*"):
             self.upload.click()
+        return delayed
+
+    def go_back_during_upload(self):
+        delayed = self.start_pending_upload()
         self.page.go_back()
         return delayed[0]
 
@@ -1403,6 +1407,20 @@ class PhotoTests(BrowserTestCase):
                 else:
                     delayed[0].fallback()
                     self.check_preview_preserves_result(self.photos_heading, "1 photo uploaded")
+
+    def test_reopening_a_preview_from_upload_history_keeps_completed_photos(self):
+        delayed = self.start_pending_upload()
+        preview = self.page.get_by_label("Enlarge walk.png")
+        preview.click()
+        self.page.go_back()
+        delayed[0].fallback()
+        expect(self.photos_heading).to_have_text("1 photo uploaded")
+
+        self.page.go_forward()
+        expect(self.page.get_by_role("dialog")).to_be_visible()
+        self.page.go_back()
+        expect(preview).to_be_visible()
+        expect(self.photos_heading).to_have_text("1 photo uploaded")
 
     def test_change_after_navigating_back_and_forward_during_upload(self):
         batch = self.go_back_during_upload()
