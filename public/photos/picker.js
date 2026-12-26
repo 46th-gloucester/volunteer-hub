@@ -162,11 +162,12 @@ export function createPicker(config, onChange) {
   };
 
   function restore(view, hasPendingPhotos) {
-    if (selected && (view === "batch" || view === selectedView)) return;
+    if (selected && view && (view === "batch" || view === selectedView)) return;
     if (change.disabled) {
       // A batch in progress must stay with its original event, including on Retry.
       if (selected === linkedChoice) history.replaceState({ view: "linked" }, "", initialUrl);
       else history.replaceState(null, "", chooserUrl());
+      selectedView = history.state?.view;
       return;
     }
     if (view === "linked" && !linkedChoice && !hasPendingPhotos) return location.reload();

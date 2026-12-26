@@ -1361,26 +1361,33 @@ class PhotoTests(BrowserTestCase):
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         expect(self.page).to_have_url("https://hub.test" + EVENT_LINK)
 
-    def test_closing_a_preview_keeps_completed_photos_after_reselecting_a_shared_event(self):
+    def test_preview_preserves_upload_result_after_reselecting_a_shared_event(self):
         self.mock_successful_upload()
-        delayed = []
-        self.page.route("**/api/uploads/batch*", delayed.append)
-        self.page.goto(EVENT_LINK)
-        self.page.get_by_role("button", name="Change").click()
-        self.page.get_by_role("button", name="Camp").click()
-        self.page.locator("#files").set_input_files(PHOTO)
-        with self.page.expect_request("**/api/uploads/batch*"):
-            self.upload.click()
-        self.page.go_back()
-        delayed[0].fallback()
-        expect(self.photos_heading).to_have_text("1 photo uploaded")
+        for status in (200, 404):
+            with self.subTest(status=status):
+                delayed = []
+                self.page.route("**/api/uploads/batch*", delayed.append, times=1)
+                self.page.goto(EVENT_LINK)
+                self.page.get_by_role("button", name="Change").click()
+                self.page.get_by_role("button", name="Camp").click()
+                self.page.locator("#files").set_input_files(PHOTO)
+                with self.page.expect_request("**/api/uploads/batch*"):
+                    self.upload.click()
+                self.page.go_back()
+                if status == 404:
+                    delayed[0].fulfill(status=404, json={"detail": "Event unavailable"})
+                    result, message = self.feedback, "Event unavailable"
+                else:
+                    delayed[0].fallback()
+                    result, message = self.photos_heading, "1 photo uploaded"
+                expect(result).to_have_text(message)
 
-        preview = self.page.get_by_label("Enlarge walk.png")
-        preview.click()
-        self.page.go_back()
-        expect(self.page.get_by_role("dialog")).to_be_hidden()
-        expect(self.photos_heading).to_have_text("1 photo uploaded")
-        expect(preview).to_be_visible()
+                preview = self.page.get_by_label("Enlarge walk.png")
+                preview.click()
+                self.page.go_back()
+                expect(self.page.get_by_role("dialog")).to_be_hidden()
+                expect(result).to_have_text(message)
+                expect(preview).to_be_visible()
 
     def test_change_after_navigating_back_and_forward_during_upload(self):
         batch = self.go_back_during_upload()
