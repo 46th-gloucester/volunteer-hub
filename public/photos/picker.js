@@ -6,7 +6,7 @@ const REFRESH_AFTER = 60 * 60 * 1000;
 
 export function createPicker(config, onChange) {
   let selected = null;
-  let selectedView;
+  let rejectedView;
   const initialUrl = location.href;
   let linkedChoice;
   let lastChoice;
@@ -98,7 +98,7 @@ export function createPicker(config, onChange) {
   let startsAt;
   function selectDestination(choice) {
     selected = choice;
-    selectedView = history.state?.view;
+    rejectedView = undefined;
     share.hidden = !(choice?.id || (config.uploads_enabled && choice?.album));
     linkStatus.textContent = "";
     startsAt = Date.parse(choice?.startsAt);
@@ -162,12 +162,11 @@ export function createPicker(config, onChange) {
   };
 
   function restore(view, hasPendingPhotos) {
-    if (selected && view && (view === "batch" || view === selectedView)) return;
+    if (selected && view && (view === "batch" || view === rejectedView)) return;
     if (change.disabled) {
       // A batch in progress must stay with its original event, including on Retry.
       if (selected === linkedChoice) history.replaceState({ view: "linked" }, "", initialUrl);
       else history.replaceState(null, "", chooserUrl());
-      selectedView = history.state?.view;
       return;
     }
     if (view === "linked" && !linkedChoice && !hasPendingPhotos) return location.reload();
@@ -493,6 +492,7 @@ export function createPicker(config, onChange) {
   return {
     open,
     invalidateAlbums(status) {
+      rejectedView = history.state?.view;
       if (selected.existing || (status === 404 && lastChoice?.id === selected.id)) lastChoice = undefined;
       if (status === 404 && linkedChoice?.id === selected.id) linkedChoice = undefined;
       clearAlbumCache();

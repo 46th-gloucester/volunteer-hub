@@ -1361,33 +1361,48 @@ class PhotoTests(BrowserTestCase):
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         expect(self.page).to_have_url("https://hub.test" + EVENT_LINK)
 
-    def test_preview_preserves_upload_result_after_reselecting_a_shared_event(self):
+    def reselect_shared_event(self):
+        self.page.goto(EVENT_LINK)
+        self.page.get_by_role("button", name="Change").click()
+        self.page.get_by_role("button", name="Camp").click()
+
+    def check_preview_preserves_result(self, result, message):
+        expect(result).to_have_text(message)
+        preview = self.page.get_by_label("Enlarge walk.png")
+        preview.click()
+        self.page.go_back()
+        expect(self.page.get_by_role("dialog")).to_be_hidden()
+        expect(result).to_have_text(message)
+        expect(preview).to_be_visible()
+
+    def test_preview_preserves_error_after_jumping_back_to_the_shared_event(self):
+        self.reselect_shared_event()
+        self.page.evaluate("history.go(-2)")
+        expect(self.page).to_have_url("https://hub.test" + EVENT_LINK)
+        self.page.route(
+            "**/api/uploads/batch*", lambda r: r.fulfill(status=404, json={"detail": "Event unavailable"})
+        )
+        self.page.locator("#files").set_input_files(PHOTO)
+        self.upload.click()
+        self.check_preview_preserves_result(self.feedback, "Event unavailable")
+
+    def test_preview_preserves_result_after_going_back_during_upload(self):
         self.mock_successful_upload()
         for status in (200, 404):
             with self.subTest(status=status):
+                self.reselect_shared_event()
                 delayed = []
                 self.page.route("**/api/uploads/batch*", delayed.append, times=1)
-                self.page.goto(EVENT_LINK)
-                self.page.get_by_role("button", name="Change").click()
-                self.page.get_by_role("button", name="Camp").click()
                 self.page.locator("#files").set_input_files(PHOTO)
                 with self.page.expect_request("**/api/uploads/batch*"):
                     self.upload.click()
                 self.page.go_back()
                 if status == 404:
                     delayed[0].fulfill(status=404, json={"detail": "Event unavailable"})
-                    result, message = self.feedback, "Event unavailable"
+                    self.check_preview_preserves_result(self.feedback, "Event unavailable")
                 else:
                     delayed[0].fallback()
-                    result, message = self.photos_heading, "1 photo uploaded"
-                expect(result).to_have_text(message)
-
-                preview = self.page.get_by_label("Enlarge walk.png")
-                preview.click()
-                self.page.go_back()
-                expect(self.page.get_by_role("dialog")).to_be_hidden()
-                expect(result).to_have_text(message)
-                expect(preview).to_be_visible()
+                    self.check_preview_preserves_result(self.photos_heading, "1 photo uploaded")
 
     def test_change_after_navigating_back_and_forward_during_upload(self):
         batch = self.go_back_during_upload()
