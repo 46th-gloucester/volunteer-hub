@@ -13,7 +13,7 @@ function captureDay(date, offset) {
   if (!Number.isFinite(calendar.getTime()) || !calendar.toISOString().startsWith(timestamp)) return;
   if (offset === undefined) return day;
   if (!/^[+-](?:(?:0\d|1[0-3]):[0-5]\d|14:00)$/.test(offset)) return;
-  return londonDate.format(new Date(timestamp + offset));
+  return londonDate.format(new Date(timestamp + offset)).padStart(10, "0");
 }
 
 export async function captureTimes(file) {

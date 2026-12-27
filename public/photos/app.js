@@ -5,6 +5,8 @@ import { batchProgress, photoHash, sendPhoto, uploadQueue } from "./upload.js";
 const $ = (id) => document.getElementById(id);
 
 const confirmDates = $("confirm-dates");
+const shortDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium", timeZone: "UTC" });
+const fullDate = new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "UTC" });
 let config;
 let picker;
 let files = [];
@@ -70,7 +72,9 @@ function updateDateWarnings(checking) {
     const mismatch = reviewing && picker.outsideEvent(entry.capture?.day);
     entry.row.classList.toggle("date-mismatch", mismatch);
     entry.remove.hidden = uploading || !!albumTicket;
-    entry.remove.ariaDescription = mismatch ? "Taken outside the event dates" : null;
+    const date = mismatch ? new Date(entry.capture.day) : null;
+    entry.row.querySelector(".capture-date").textContent = date ? shortDate.format(date).replace("Sept", "Sep") : "";
+    entry.remove.ariaDescription = date ? `Taken on ${fullDate.format(date)}, outside the event dates` : null;
     if (reviewing) (mismatch ? flagged : remaining).push(entry.row);
   }
   for (const [index, row] of [...flagged, ...remaining].entries()) {
