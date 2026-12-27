@@ -23,7 +23,8 @@
 }
 
 #login-description:empty,
-.events:empty {
+.events:empty,
+.capture-date:empty {
   display: none;
 }
 
@@ -740,7 +741,7 @@ label.text-button {
 .photo-status {
   pointer-events: none;
 }
-.capture-date:not(:empty) {
+.capture-date {
   align-self: end;
   margin: 28px 4px 4px;
   padding: 0.85em 0 3px;

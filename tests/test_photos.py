@@ -1266,7 +1266,8 @@ class PhotoTests(BrowserTestCase):
         photos = [dated_photo(day) for day in ("2024:06:30", "2024:07:02", "2024:07:03", "2024:07:04")]
         self.page.locator("#files").set_input_files([*photos, PHOTO])
         expect(warning).to_contain_text("2 photos were taken outside the event dates.")
-        expect(self.page.locator(".file-row").get_by_text("4 Jul 2024")).to_be_visible()
+        capture_date = self.page.get_by_title("2024:07:04.jpg").get_by_text("4 Jul 2024")
+        expect(capture_date).to_be_visible()
         expect(self.upload).to_have_text("Upload 5 photos")
         expect(self.upload).to_be_disabled()
         self.confirm_dates.check()
@@ -1282,7 +1283,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Walk").click()
         expect(warning).to_contain_text("1 photo was taken")
         expect(self.confirm_dates).not_to_be_checked()
-        expect(self.page.locator(".file-row").get_by_text("4 Jul 2024")).to_be_hidden()
+        expect(capture_date).to_be_hidden()
         expect(remove.nth(1)).to_have_accessible_name("Remove 2024:07:02.jpg")
         self.page.go_back()
         self.page.go_forward()
