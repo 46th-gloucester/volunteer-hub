@@ -59,16 +59,22 @@ function updateProgress() {
 }
 
 function updateDateWarnings(checking) {
+  const list = $("file-list");
   let count = 0;
   for (const entry of files) {
     const mismatch = !checking && !uploading && !albumTicket && picker.outsideEvent(entry.capture?.day);
     entry.row.classList.toggle("date-mismatch", mismatch);
     entry.remove.ariaDescription = mismatch ? "Taken outside the event dates" : null;
-    if (mismatch) count++;
+    if (!mismatch) continue;
+    const next = list.children[count++];
+    if (entry.row === next) continue;
+    if (list.moveBefore) list.moveBefore(entry.row, next);
+    else list.insertBefore(entry.row, next);
   }
   const warning = $("date-warning");
-  const subject = count === 1 ? "1 outlined photo" : count + " outlined photos";
-  const text = count ? subject + " outside event dates." : "";
+  const subject = count === 1 ? "1 photo was" : count + " photos were";
+  const text = count ? subject + " taken outside the event dates. Check you've selected the right event." : "";
+  if (count && !warning.textContent) list.scrollTop = 0;
   if (warning.textContent !== text) warning.textContent = text;
 }
 

@@ -865,7 +865,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Confirm event").click()
         expect(self.page.locator("#destination-details")).to_contain_text("18 July 2024")
         self.page.locator("#files").set_input_files(OTHER_PHOTO)
-        expect(self.page.locator("#date-warning")).to_contain_text("1 outlined photo")
+        expect(self.page.locator("#date-warning")).to_contain_text("1 photo was taken")
 
     def test_invalid_end_date_does_not_interrupt_selecting_a_suggestion(self):
         self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [SAVED]}))
@@ -1227,18 +1227,21 @@ class PhotoTests(BrowserTestCase):
         warning = self.page.locator("#date-warning")
         photos = [photo(day) for day in ("2024:06:30", "2024:07:02", "2024:07:03", "2024:07:04")]
         self.page.locator("#files").set_input_files([*photos, PHOTO])
-        expect(warning).to_have_text("2 outlined photos outside event dates.")
+        expect(warning).to_contain_text("2 photos were taken outside the event dates.")
         expect(self.upload).to_have_text("Upload 5 photos")
-        expect(self.upload).to_have_accessible_description("2 outlined photos outside event dates.")
+        expect(self.upload).to_have_accessible_description(warning.inner_text())
+        remove = self.page.get_by_role("button", name="Remove", exact=False)
+        expect(remove.nth(0)).to_have_accessible_name("Remove 2024:06:30.jpg")
+        expect(remove.nth(1)).to_have_accessible_name("Remove 2024:07:04.jpg")
         expect(self.page.get_by_label("Remove 2024:07:04.jpg")).to_have_accessible_description(
             "Taken outside the event dates"
         )
         self.page.get_by_role("button", name="Change").click()
         self.page.get_by_role("button", name="Walk").click()
-        expect(warning).to_contain_text("1 outlined photo")
+        expect(warning).to_contain_text("1 photo was taken")
         self.page.go_back()
         self.page.go_forward()
-        expect(warning).to_contain_text("1 outlined photo")
+        expect(warning).to_contain_text("1 photo was taken")
         self.page.get_by_label("Remove 2024:06:30.jpg").click()
         expect(warning).to_be_empty()
         expect(self.upload).to_have_text("Upload 4 photos")
@@ -1296,7 +1299,7 @@ class PhotoTests(BrowserTestCase):
         }""")
         self.page.locator("#files").set_input_files([OTHER_PHOTO, {**PHOTO, "name": "bad.webp"}])
         warning = self.page.locator("#date-warning")
-        expect(warning).to_contain_text("1 outlined photo")
+        expect(warning).to_contain_text("1 photo was taken")
         expect(self.feedback).to_contain_text("Skipped 1")
         self.page.get_by_role("button", name="Upload 1 photo").click()
         expect(self.photos_heading).to_have_text("1 photo uploaded")

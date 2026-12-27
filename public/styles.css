@@ -114,7 +114,8 @@ noscript:has(p) + #loading {
   from { visibility: hidden; }
 }
 
-[role="alert"]:not(:empty) {
+[role="alert"]:not(:empty),
+#date-warning:not(:empty) {
   margin-bottom: 16px;
   padding: 12px 16px;
   border: 1px solid #efc4c7;
@@ -124,8 +125,15 @@ noscript:has(p) + #loading {
   font-weight: 600;
 }
 
-#workspace [role="alert"]:not(:empty, #notice) {
+#workspace [role="alert"]:not(:empty, #notice),
+#date-warning:not(:empty) {
   margin: 12px 0 0;
+}
+
+#date-warning:not(:empty) {
+  border-color: #e8c77d;
+  background: #fff3d6;
+  color: #684000;
 }
 
 #startup-error a {
@@ -712,15 +720,6 @@ label.text-button {
 }
 .photo-status {
   pointer-events: none;
-}
-#date-warning:not(:empty) {
-  margin-top: 12px;
-  padding: 8px;
-  font-size: 0.875rem;
-  border-radius: 8px;
-  background: #fff3d6;
-  color: #684000;
-  font-weight: 600;
 }
 .date-mismatch::after {
   content: "";
