@@ -67,8 +67,8 @@ function updateDateWarnings(checking) {
     if (mismatch) count++;
   }
   const warning = $("date-warning");
-  const subject = count === 1 ? "1 photo was" : count + " photos were";
-  const text = count ? subject + " taken outside the event dates. Check you've selected the right event." : "";
+  const subject = count === 1 ? "1 outlined photo" : count + " outlined photos";
+  const text = count ? subject + " outside event dates." : "";
   if (warning.textContent !== text) warning.textContent = text;
   return count;
 }
@@ -100,7 +100,7 @@ function updateControls() {
   $("skip-upload").hidden = $("upload").disabled;
   let label = "Upload " + count;
   if (checking) label = "Checking dates...";
-  if (mismatches) label = "Upload anyway";
+  if (mismatches) label += " anyway";
   $("upload").textContent = albumTicket ? "Retry" : label;
   $("sign-out").disabled = uploading || signingOut;
   const folder = picker.selected?.folder_url;

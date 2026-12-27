@@ -90,7 +90,7 @@ export function createPicker(config, onChange) {
     if (!/^[a-f0-9]{32}$/.test(albumId)) throw new Error("This album link isn't valid. Ask for a new link.");
     const { folder_url, ...album } = await api("/api/album-links/" + albumId);
     if (location.href !== initialUrl) return;
-    fillPicker({ draft: album });
+    fillPicker({ draft: { ...album, end_date: album.end_date === album.date ? "" : album.end_date } });
     openLink({ album, title: album.name, folder_url });
   }
 
@@ -505,7 +505,7 @@ export function createPicker(config, onChange) {
     if (date === null && !albumYear.value) return null;
     const year = date ? Number(date.slice(0, 4)) : Number(albumYear.value);
     const album = { name, sections, year, date };
-    if (date && albumEnd.value) album.end_date = albumEnd.value;
+    if (date) album.end_date = albumEnd.value || date;
     return { album, title: name };
   }
 

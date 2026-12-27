@@ -864,6 +864,8 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_label("Event date", exact=True)).to_have_value("2024-07-18")
         self.page.get_by_role("button", name="Confirm event").click()
         expect(self.page.locator("#destination-details")).to_contain_text("18 July 2024")
+        self.page.locator("#files").set_input_files(OTHER_PHOTO)
+        expect(self.upload).to_have_text("Upload 1 photo anyway")
 
     def test_invalid_end_date_does_not_interrupt_selecting_a_suggestion(self):
         self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [SAVED]}))
@@ -1225,16 +1227,18 @@ class PhotoTests(BrowserTestCase):
         warning = self.page.locator("#date-warning")
         photos = [photo(day) for day in ("2024:06:30", "2024:07:02", "2024:07:03", "2024:07:04")]
         self.page.locator("#files").set_input_files([*photos, PHOTO])
-        expect(warning).to_contain_text("2 photos were taken")
+        expect(warning).to_have_text("2 outlined photos outside event dates.")
+        expect(self.upload).to_have_text("Upload 5 photos anyway")
+        expect(self.upload).to_have_accessible_description("2 outlined photos outside event dates.")
         expect(self.page.get_by_label("Remove 2024:07:04.jpg")).to_have_accessible_description(
             "Taken outside the event dates"
         )
         self.page.get_by_role("button", name="Change").click()
         self.page.get_by_role("button", name="Walk").click()
-        expect(warning).to_contain_text("1 photo was taken")
+        expect(warning).to_contain_text("1 outlined photo")
         self.page.go_back()
         self.page.go_forward()
-        expect(warning).to_contain_text("1 photo was taken")
+        expect(warning).to_contain_text("1 outlined photo")
         self.page.get_by_label("Remove 2024:06:30.jpg").click()
         expect(warning).to_be_empty()
         expect(self.upload).to_have_text("Upload 4 photos")
@@ -1257,7 +1261,7 @@ class PhotoTests(BrowserTestCase):
                 )
                 self.page.goto(ALBUM_LINK)
                 self.page.locator("#files").set_input_files(OTHER_PHOTO)
-                expect(self.upload).to_have_text("Upload anyway" if mismatch else "Upload 1 photo")
+                expect(self.upload).to_have_text("Upload 1 photo anyway" if mismatch else "Upload 1 photo")
 
     def test_clearing_during_date_check_ignores_late_results(self):
         self.page.goto(EVENT_LINK)
@@ -1291,9 +1295,9 @@ class PhotoTests(BrowserTestCase):
         }""")
         self.page.locator("#files").set_input_files([OTHER_PHOTO, {**PHOTO, "name": "bad.webp"}])
         warning = self.page.locator("#date-warning")
-        expect(warning).to_contain_text("1 photo was taken")
+        expect(warning).to_contain_text("1 outlined photo")
         expect(self.feedback).to_contain_text("Skipped 1")
-        self.page.get_by_role("button", name="Upload anyway").click()
+        self.page.get_by_role("button", name="Upload 1 photo anyway").click()
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         expect(warning).to_be_empty()
         self.page.get_by_label("Add more").set_input_files(PHOTO)
@@ -1481,7 +1485,13 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         with self.page.expect_request("/api/uploads/batch") as batch:
             self.upload.click()
-        album = {"name": "Walk", "sections": ["Cubs"], "date": "2024-06-01", "year": 2024}
+        album = {
+            "name": "Walk",
+            "sections": ["Cubs"],
+            "date": "2024-06-01",
+            "end_date": "2024-06-01",
+            "year": 2024,
+        }
         self.assertEqual(batch.value.post_data_json, {"album": album, "count": 1})
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         expect(self.page.get_by_role("button", name="Share", exact=True)).to_be_enabled()
