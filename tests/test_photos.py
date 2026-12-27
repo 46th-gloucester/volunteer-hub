@@ -1317,6 +1317,8 @@ class PhotoTests(BrowserTestCase):
         self.open_photo_upload()
         self.add_photos_with_pending_date_check(extra=9)
         self.page.get_by_role("button", name="Skip to upload").press("Enter")
+        self.page.keyboard.press("Enter")
+        expect(self.photos_heading).to_have_text("Selected photos")
         self.page.evaluate("finishRead()")
         expect(self.page.locator("#date-warning")).to_be_visible()
         expect(self.upload).to_be_focused()
@@ -1332,11 +1334,16 @@ class PhotoTests(BrowserTestCase):
             return read.call(this);
           };
         }""")
-        self.page.locator("#files").set_input_files([PHOTO, OTHER_PHOTO])
+        files = self.page.locator("#files")
+        files.set_input_files([PHOTO, {**PHOTO, "name": "stalled.png"}])
         self.page.wait_for_function("Object.keys(reads).length === 2")
-        self.page.get_by_label("Remove other.png").click()
+        files.set_input_files(OTHER_PHOTO)
+        self.page.get_by_label("Remove stalled.png").click()
+        self.page.wait_for_function("'other.png' in reads")
+        self.page.evaluate("reads['other.png']()")
         self.page.evaluate("reads['walk.png']()")
         expect(self.upload).to_be_enabled()
+        expect(self.page.locator("#date-warning")).to_contain_text("1 photo was taken")
 
     def test_removing_the_pending_photo_unblocks_new_date_checks(self):
         self.open_photo_upload()
@@ -1873,7 +1880,7 @@ class PhotoTests(BrowserTestCase):
 
         self.page.route("/api/uploads/start", start)
         self.page.route("/api/uploads/complete", lambda r: r.fulfill(json=VERIFIED))
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         self.page.route("/drive", lambda r: r.fulfill(status=200))
         self.page.locator("#files").set_input_files([PHOTO, OTHER_PHOTO])
         self.page.get_by_role("button", name="Clear").press("Tab")
