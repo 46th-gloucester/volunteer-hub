@@ -1987,6 +1987,9 @@ class PhotoTests(BrowserTestCase):
         expect(skip).to_be_focused()
         skip.press("Enter")
         expect(self.confirm_dates).to_be_focused()
+        expect(self.confirm_dates).to_have_accessible_description(
+            "1 photo was taken outside the event dates."
+        )
         self.page.keyboard.press("Space")
         self.page.keyboard.press("Tab")
         expect(self.upload).to_be_focused()
