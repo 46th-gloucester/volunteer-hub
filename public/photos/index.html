@@ -67,8 +67,11 @@
             <fieldset id="album-sections" aria-errormessage="album-error"><legend>Sections</legend></fieldset>
             <label class="year-only"><input id="year-only" type="checkbox" autocomplete="off">I only know the year</label>
             <fieldset id="album-dates">
-              <label>Start date<input id="album-date" aria-errormessage="album-error" type="date" required></label>
-              <label>End date (optional)<input id="album-end" aria-errormessage="album-error" type="date" max="9999-12-31"></label>
+              <div>
+                <label><span id="date-label">Event date</span><input id="album-date" aria-errormessage="album-error" type="date" required></label>
+                <label id="end-field" hidden>End date<input id="album-end" aria-errormessage="album-error" type="date" max="9999-12-31"></label>
+              </div>
+              <button id="toggle-end" class="text-button" type="button" aria-expanded="false" aria-controls="end-field">Add end date</button>
             </fieldset>
             <label id="year-field" hidden>Year<select id="album-year" required disabled></select></label>
             <div id="album-matches" hidden>

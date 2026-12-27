@@ -23,6 +23,7 @@ export function createPicker(config, onChange) {
   const albumDates = $("album-dates");
   const albumDate = $("album-date");
   const albumEnd = $("album-end");
+  const toggleEnd = $("toggle-end");
   const albumYear = $("album-year");
   const yearOnly = $("year-only");
   const sectionsField = $("album-sections");
@@ -123,6 +124,7 @@ export function createPicker(config, onChange) {
     albumName.value = typeof draft?.name === "string" ? draft.name : "";
     albumDate.value = draft?.date || "";
     albumEnd.value = draft?.end_date || "";
+    showEndDate(Boolean(albumEnd.value));
     albumEnd.min = albumDate.value;
     albumYear.value = draft?.year ?? eventYear.max;
     yearOnly.checked = draft?.yearOnly === true || draft?.date === null;
@@ -425,6 +427,20 @@ export function createPicker(config, onChange) {
   albumName.oninput = updateDraft;
   albumDate.onchange = editAlbum;
   albumEnd.oninput = updateDraft;
+  // Clearing the last date segment can change validity without firing input.
+  albumEnd.onblur = updateDraft;
+  albumEnd.onkeyup = ({ key }) => {
+    if (key === "Delete" || key === "Backspace") updateDraft();
+  };
+  toggleEnd.onclick = () => {
+    const show = $("end-field").hidden;
+    showEndDate(show);
+    if (show) albumEnd.focus();
+    else {
+      history.replaceState(pickerState(), "", chooserUrl);
+      updateDraft();
+    }
+  };
   albumYear.onchange = editAlbum;
   yearOnly.onchange = editAlbum;
 
@@ -435,6 +451,14 @@ export function createPicker(config, onChange) {
     }
     editAlbum();
   };
+
+  function showEndDate(show) {
+    if (!show) albumEnd.value = "";
+    $("end-field").hidden = !show;
+    $("date-label").textContent = show ? "Start date" : "Event date";
+    toggleEnd.textContent = show ? "Remove end date" : "Add end date";
+    toggleEnd.ariaExpanded = String(show);
+  }
 
   function selectedSections() {
     return Array.from(sectionsField.querySelectorAll(":checked"), input => input.value);
@@ -460,7 +484,7 @@ export function createPicker(config, onChange) {
       return albumError(albumName, "Leave the date out of the event name.");
     if (!sections.length && touched.has(sectionsField)) return albumError(sectionsField, "Choose a section.");
     if (date === "" && (touched.has(albumDate) || albumEnd.value))
-      return albumError(albumDate, "Enter the start date.");
+      return albumError(albumDate, $("end-field").hidden ? "Enter the event date." : "Enter the start date.");
     if (date && !albumDate.validity.valid) return albumError(albumDate, albumDate.validationMessage);
     if (!yearOnly.checked && !albumEnd.validity.valid)
       return albumError(albumEnd, albumEnd.validationMessage);
@@ -486,7 +510,7 @@ export function createPicker(config, onChange) {
     const byYear = yearOnly.checked;
     albumDates.hidden = byYear;
     albumDates.disabled = byYear;
-    if (byYear) albumEnd.value = "";
+    if (byYear) showEndDate(false);
     albumEnd.min = albumDate.value;
     $("year-field").hidden = !byYear;
     albumYear.disabled = !byYear;
