@@ -483,7 +483,7 @@ export function createPicker(config, onChange) {
       return albumError(albumName, "Leave the date out of the event name.");
     if (!sections.length && touched.has(sectionsField)) return albumError(sectionsField, "Choose a section.");
     if (date !== null && !albumDate.validity.valid) {
-      if (document.activeElement === albumDate) return albumError();
+      if (albumDate.matches(":focus-within")) return albumError();
       if (albumDate.validity.rangeUnderflow)
         return albumError(albumDate, `Choose a date in ${config.founding_year} or later.`);
       if (albumDate.validity.rangeOverflow)
@@ -492,7 +492,7 @@ export function createPicker(config, onChange) {
       return albumError(albumDate, $("end-field").hidden ? "Enter the event date." : "Enter the start date.");
     }
     if (!yearOnly.checked && !albumEnd.validity.valid) {
-      if (document.activeElement === albumDate || document.activeElement === albumEnd) return albumError();
+      if (albumDate.matches(":focus-within") || albumEnd.matches(":focus-within")) return albumError();
       if (albumEnd.validity.rangeUnderflow)
         return albumError(albumEnd, "End date must be on or after the start date.");
       return albumError(albumEnd, "Enter a valid end date.");
