@@ -694,7 +694,7 @@ label.text-button {
 /* Selected photos */
 .file-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(max(4.9rem, 23%), 1fr));
   gap: 8px;
   max-height: 42svh;
   overflow-y: auto;
@@ -734,6 +734,23 @@ label.text-button {
 .photo-status {
   pointer-events: none;
 }
+.capture-date:not(:empty) {
+  position: absolute;
+  inset: auto 4px 4px;
+  padding: 0.85em 0 3px;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(transparent, #000a 35%, #000c);
+  color: white;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  letter-spacing: -0.035em;
+  pointer-events: none;
+}
+.preview:focus-visible + .capture-date {
+  bottom: 9px;
+}
 .date-mismatch::after {
   content: "";
   position: absolute;
@@ -761,7 +778,7 @@ label.text-button {
 }
 @media (max-width: 640px) {
   .file-list {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(max(4.9rem, 30%), 1fr));
   }
 }
 
