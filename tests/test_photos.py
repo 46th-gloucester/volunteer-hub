@@ -586,6 +586,30 @@ class PhotoTests(BrowserTestCase):
         expect(name).to_have_attribute("aria-invalid", "false")
         expect(error).to_be_empty()
 
+    def test_folder_preview_follows_new_event_details(self):
+        self.config["album_sections"] = ["Beavers", "Cubs", "Scouts", "Whole Group"]
+        self.open_new_event()
+        preview = self.page.get_by_label("Folder name")
+        name = self.page.get_by_label("Event name", exact=True)
+        name.fill("  Summer camp  ")
+        self.page.get_by_label("Scouts", exact=True).check()
+        date = self.page.get_by_label("Start date")
+        date.fill("2025-07-18")
+        expect(preview).to_have_text("2025-07-18 Summer camp (Scouts)")
+
+        name.fill("Woodland walk")
+        expect(preview).to_have_text("2025-07-18 Woodland walk (Scouts)")
+        self.page.get_by_label("Cubs", exact=True).check()
+        expect(preview).to_have_text("2025-07-18 Woodland walk (Cubs and Scouts)")
+        self.page.get_by_label("Beavers", exact=True).check()
+        expect(preview).to_have_text("2025-07-18 Woodland walk (Beavers, Cubs and Scouts)")
+        self.page.get_by_label("Whole Group", exact=True).check()
+        expect(preview).to_have_text("2025-07-18 Woodland walk (Whole Group)")
+        self.page.get_by_label("I only know the year").check()
+        expect(preview).to_have_text("Woodland walk (Whole Group)")
+        name.clear()
+        expect(preview).to_be_hidden()
+
     def test_back_keeps_a_dated_event_in_date_mode(self):
         self.open_new_event()
         cubs = self.page.get_by_label("Cubs", exact=True)
@@ -623,6 +647,7 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.locator("#album-error")).to_contain_text("Leave the date out")
         expect(separate).to_be_disabled()
         name.fill("Summer camp")
+        expect(self.page.get_by_label("Folder name")).to_have_text("Summer camp (Cubs)")
         separate.click()
         expect(self.page.locator("#destination-title")).to_have_text("Summer camp")
         expect(self.page.locator("#destination-details")).to_contain_text("1996")
