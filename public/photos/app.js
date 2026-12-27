@@ -70,14 +70,13 @@ function updateDateWarnings(checking) {
   const subject = count === 1 ? "1 outlined photo" : count + " outlined photos";
   const text = count ? subject + " outside event dates." : "";
   if (warning.textContent !== text) warning.textContent = text;
-  return count;
 }
 
 function updateControls() {
   $("add-photos").hidden = !picker.selected || picker.future;
   const complete = files.every((entry) => entry.outcome);
   const checking = files.some((entry) => entry.capture === undefined);
-  const mismatches = updateDateWarnings(checking);
+  updateDateWarnings(checking);
   const locked = uploading || (!!albumTicket && !complete);
   const canChoose = config.uploads_enabled && !locked;
   $("change-destination").disabled = locked;
@@ -98,9 +97,7 @@ function updateControls() {
   $("upload").disabled = $("upload").hidden || signingOut || $("add-photos").hidden;
   $("upload").ariaDisabled = checking ? "true" : null;
   $("skip-upload").hidden = $("upload").disabled;
-  let label = "Upload " + count;
-  if (checking) label = "Checking dates...";
-  if (mismatches) label += " anyway";
+  const label = checking ? "Checking dates..." : "Upload " + count;
   $("upload").textContent = albumTicket ? "Retry" : label;
   $("sign-out").disabled = uploading || signingOut;
   const folder = picker.selected?.folder_url;

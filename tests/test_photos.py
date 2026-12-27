@@ -865,7 +865,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Confirm event").click()
         expect(self.page.locator("#destination-details")).to_contain_text("18 July 2024")
         self.page.locator("#files").set_input_files(OTHER_PHOTO)
-        expect(self.upload).to_have_text("Upload 1 photo anyway")
+        expect(self.page.locator("#date-warning")).to_contain_text("1 outlined photo")
 
     def test_invalid_end_date_does_not_interrupt_selecting_a_suggestion(self):
         self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [SAVED]}))
@@ -1228,7 +1228,7 @@ class PhotoTests(BrowserTestCase):
         photos = [photo(day) for day in ("2024:06:30", "2024:07:02", "2024:07:03", "2024:07:04")]
         self.page.locator("#files").set_input_files([*photos, PHOTO])
         expect(warning).to_have_text("2 outlined photos outside event dates.")
-        expect(self.upload).to_have_text("Upload 5 photos anyway")
+        expect(self.upload).to_have_text("Upload 5 photos")
         expect(self.upload).to_have_accessible_description("2 outlined photos outside event dates.")
         expect(self.page.get_by_label("Remove 2024:07:04.jpg")).to_have_accessible_description(
             "Taken outside the event dates"
@@ -1261,7 +1261,8 @@ class PhotoTests(BrowserTestCase):
                 )
                 self.page.goto(ALBUM_LINK)
                 self.page.locator("#files").set_input_files(OTHER_PHOTO)
-                expect(self.upload).to_have_text("Upload 1 photo anyway" if mismatch else "Upload 1 photo")
+                expect(self.upload).to_be_enabled()
+                expect(self.page.locator("#date-warning")).to_be_visible(visible=mismatch)
 
     def test_clearing_during_date_check_ignores_late_results(self):
         self.page.goto(EVENT_LINK)
@@ -1297,7 +1298,7 @@ class PhotoTests(BrowserTestCase):
         warning = self.page.locator("#date-warning")
         expect(warning).to_contain_text("1 outlined photo")
         expect(self.feedback).to_contain_text("Skipped 1")
-        self.page.get_by_role("button", name="Upload 1 photo anyway").click()
+        self.page.get_by_role("button", name="Upload 1 photo").click()
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         expect(warning).to_be_empty()
         self.page.get_by_label("Add more").set_input_files(PHOTO)
