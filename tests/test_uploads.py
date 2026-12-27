@@ -448,13 +448,20 @@ class EventMatchingTests(UploadTestCase):
         )
         walk = Event(id="walk", title="Walk", sections=[], startsAt="2024-01-02T10:00:00Z", endsAt=None)
         old = camp.model_copy(update={"id": "old", "endsAt": None})
+        trek = Event(
+            id="trek",
+            title="Trek",
+            sections=[],
+            startsAt="2023-12-29T10:00:00Z",
+            endsAt="2023-12-31T12:00:00Z",
+        )
         folders = {
             "manual:hike": drive.EventFolder("a", ["Cubs"], date(2023, 12, 31), "Hike"),
             "manual:trip": drive.EventFolder("b", ["Cubs"], date(2023, 12, 30), "Trip"),
         }
         picnic = drive.EventFolder("c", ["Cubs"], date(2024, 1, 1), "Picnic")
         with (
-            patch("src.hub.scoutworks.events_for", side_effect=[[old, camp], [camp, walk]]) as events,
+            patch("src.hub.scoutworks.events_for", side_effect=[[old, camp, trek], [camp, walk]]) as events,
             patch.object(drive, "event_folders", side_effect=[folders, {"manual:picnic": picnic}]) as albums,
         ):
             matches = self.client.get("/api/album-matches?day=2024-01-01").json()["matches"]
@@ -463,7 +470,7 @@ class EventMatchingTests(UploadTestCase):
         self.assertEqual(matches[0]["title"], "Picnic")
         self.assertEqual(
             [(item["title"], item["year"]) for item in matches[1:-1]],
-            [("Walk", 2024), ("Hike", 2023)],
+            [("Walk", 2024), ("Hike", 2023), ("Trek", 2023)],
         )
         self.assertEqual(matches[-1]["id"], "camp")
         self.assertEqual(matches[-1]["year"], 2023)
