@@ -1254,6 +1254,7 @@ class PhotoTests(BrowserTestCase):
             (2024, None, None, True),
             (2025, "2025-06-21", None, False),
             (2025, "2025-06-24", None, True),
+            (2025, "2025-06-23", "2025-06-23", False),
             (2025, "2025-06-21", "2025-06-23", False),
             (2025, "2025-06-21", "2025-06-22", True),
         ):
@@ -1368,9 +1369,13 @@ class PhotoTests(BrowserTestCase):
         warning = self.page.locator("#date-warning")
         expect(warning).to_contain_text("1 photo was taken")
         expect(self.feedback).to_contain_text("Skipped 1")
-        self.page.get_by_role("button", name="Upload 1 photo").click()
-        expect(self.photos_heading).to_have_text("1 photo uploaded")
+        pending = []
+        self.page.route("/drive", pending.append)
+        with self.page.expect_request("/drive"):
+            self.page.get_by_role("button", name="Upload 1 photo").click()
         expect(warning).to_be_empty()
+        pending[0].fallback()
+        expect(self.photos_heading).to_have_text("1 photo uploaded")
         self.page.get_by_label("Add more").set_input_files(PHOTO)
         expect(self.upload).to_have_text("Upload 1 photo")
         expect(warning).to_be_empty()
@@ -1578,7 +1583,6 @@ class PhotoTests(BrowserTestCase):
 
     def check_saved_album_upload(self, year, folder):
         self.mock_successful_upload()
-        self.page.locator("#files").set_input_files(PHOTO)
         with self.page.expect_request("**/api/uploads/batch*") as batch:
             self.upload.click()
         self.assertEqual(batch.value.url, f"https://hub.test/api/uploads/batch?event_year={year}")
@@ -1592,6 +1596,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("Cubs", exact=True).check()
         self.page.get_by_label("Event date", exact=True).fill("2024-01-01")
         self.page.get_by_role("button", name="Walk").click()
+        self.page.locator("#files").set_input_files(PHOTO)
         self.check_saved_album_upload(2023, walk["existing"])
 
     def test_upload_to_a_year_only_match_after_leaving_the_page_open(self):
@@ -1603,6 +1608,8 @@ class PhotoTests(BrowserTestCase):
         self.page.clock.fast_forward(61 * 60 * 1000)
         self.page.go_forward()
         expect(self.page.get_by_role("heading", name="Picnic")).to_be_visible()
+        self.page.locator("#files").set_input_files(OTHER_PHOTO)
+        expect(self.page.locator("#date-warning")).to_contain_text("1 photo was taken")
         self.check_saved_album_upload(1996, "folder")
 
     def check_unavailable_destination(self, destination, status):
