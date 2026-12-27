@@ -92,8 +92,7 @@ function updateDateWarnings(checking) {
 function updateControls() {
   $("add-photos").hidden = !picker.selected || picker.future;
   const complete = files.every((entry) => entry.outcome);
-  const checking = files.some((entry) => entry.capture === undefined);
-  if (!checking) metadata = Promise.resolve();
+  const checking = checkingDates.size > 0;
   updateDateWarnings(checking);
   const locked = uploading || (!!albumTicket && !complete);
   const canChoose = config.uploads_enabled && !locked;
@@ -184,6 +183,7 @@ function addRow(file, extension) {
 function removeRow(entry) {
   if (previewEntry === entry) previewEntry = null;
   if (entry.url) URL.revokeObjectURL(entry.url);
+  checkingDates.delete(entry);
   entry.row.remove();
 }
 
@@ -197,16 +197,16 @@ function clearSelection() {
 
 function selectionChanged() {
   $("feedback").textContent = "";
+  checkDates();
   updateControls();
 }
 
-let metadata = Promise.resolve();
+const checkingDates = new Set();
 let thumbnails = Promise.resolve();
 
 function addFiles(incoming) {
   if ($("files").disabled || !incoming.length) return;
   let skipped = 0;
-  const added = [];
   for (const file of incoming) {
     const dot = file.name.lastIndexOf(".");
     const ext = file.name.slice(dot).toLowerCase();
@@ -223,11 +223,9 @@ function addFiles(incoming) {
     if (albumTicket) clearSelection();
     const entry = addRow(file, ext);
     files.push(entry);
-    added.push(entry);
     thumbnails = thumbnails.then(() => makeThumbnail(entry)).catch(console.error);
   }
   selectionChanged();
-  if (added.length) metadata = metadata.then(() => checkDates(added));
   if (skipped)
     $("feedback").textContent =
       `Skipped ${skipped} file(s). Choose up to ${config.max_files} JPEG, PNG, HEIC or HEIF photos, ` +
@@ -242,17 +240,25 @@ async function loadImageTools() {
   }
 }
 
-function checkDates(added) {
-  return uploadQueue(added, async (entry) => {
-    if (!entry.row.isConnected) return;
-    try {
-      const tools = await loadImageTools();
-      entry.capture = await tools.captureTimes(entry.file).catch(() => tools.captureTimes(entry.file));
-    } catch {
-      entry.capture = null;
-    }
-    if (entry.row.isConnected && files.every(file => file.capture !== undefined)) updateControls();
-  });
+function checkDates() {
+  for (const entry of files) {
+    if (checkingDates.size === 2) break;
+    if (entry.capture !== undefined || checkingDates.has(entry)) continue;
+    checkingDates.add(entry);
+    checkDate(entry);
+  }
+}
+
+async function checkDate(entry) {
+  try {
+    const tools = await loadImageTools();
+    entry.capture = await tools.captureTimes(entry.file).catch(() => tools.captureTimes(entry.file));
+  } catch {
+    entry.capture = null;
+  }
+  if (!checkingDates.delete(entry)) return;
+  checkDates();
+  if (!checkingDates.size) updateControls();
 }
 
 async function makeThumbnail(entry) {

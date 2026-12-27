@@ -1219,11 +1219,15 @@ class PhotoTests(BrowserTestCase):
         )
         self.assert_capture_metadata(jpeg)
 
+    def open_photo_upload(self, link=EVENT_LINK):
+        self.page.goto(link)
+        expect(self.photos_heading).to_be_visible()
+
     def test_date_warnings_follow_the_event_and_selected_photos(self):
         self.config["extensions"] = [".jpg", ".png"]
         walk = {**EVENT, "id": "walk", "title": "Walk", "endsAt": None}
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, walk]}))
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         warning = self.page.locator("#date-warning")
         photos = [dated_photo(day) for day in ("2024:06:30", "2024:07:02", "2024:07:03", "2024:07:04")]
         self.page.locator("#files").set_input_files([*photos, PHOTO])
@@ -1265,7 +1269,7 @@ class PhotoTests(BrowserTestCase):
                 self.page.route(
                     "/api/album-links/" + ALBUM_ID, lambda r, *, album=album: r.fulfill(json=album), times=1
                 )
-                self.page.goto(ALBUM_LINK)
+                self.open_photo_upload(ALBUM_LINK)
                 self.page.locator("#files").set_input_files(OTHER_PHOTO)
                 expect(self.upload).to_be_enabled()
                 expect(self.page.locator("#date-warning")).to_be_visible(visible=mismatch)
@@ -1287,7 +1291,7 @@ class PhotoTests(BrowserTestCase):
 
     def test_date_check_keeps_the_focused_photo_in_view(self):
         self.page.set_viewport_size({"width": 1280, "height": 500})
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         self.add_photos_with_pending_date_check(extra=9)
         remove = self.page.get_by_label("Remove 8.png")
         remove.focus()
@@ -1298,7 +1302,7 @@ class PhotoTests(BrowserTestCase):
 
     def test_closing_preview_after_date_check_returns_to_visible_photo(self):
         self.page.set_viewport_size({"width": 1280, "height": 500})
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         self.add_photos_with_pending_date_check(extra=9)
         preview = self.page.get_by_label("Enlarge 8.png")
         preview.press("Enter")
@@ -1310,7 +1314,7 @@ class PhotoTests(BrowserTestCase):
 
     def test_warning_keeps_upload_in_view_after_skipping_photos(self):
         self.page.set_viewport_size({"width": 375, "height": 667})
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         self.add_photos_with_pending_date_check(extra=9)
         self.page.get_by_role("button", name="Skip to upload").press("Enter")
         self.page.evaluate("finishRead()")
@@ -1319,7 +1323,7 @@ class PhotoTests(BrowserTestCase):
         expect(self.upload).to_be_in_viewport()
 
     def test_upload_is_ready_while_a_removed_photo_is_still_being_read(self):
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         self.page.evaluate("""() => {
           const read = Blob.prototype.arrayBuffer;
           window.reads = {};
@@ -1335,18 +1339,20 @@ class PhotoTests(BrowserTestCase):
         expect(self.upload).to_be_enabled()
 
     def test_removing_the_pending_photo_unblocks_new_date_checks(self):
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         files = self.page.locator("#files")
         files.set_input_files(PHOTO)
         expect(self.upload).to_be_enabled()
         self.add_photos_with_pending_date_check()
+        files.set_input_files({**PHOTO, "name": "before.png"})
         self.page.get_by_label("Remove other.png").click()
-        files.set_input_files({**PHOTO, "name": "new.png"})
         expect(self.upload).to_have_text("Upload 2 photos")
+        files.set_input_files({**PHOTO, "name": "after.png"})
+        expect(self.upload).to_have_text("Upload 3 photos")
         self.page.evaluate("finishRead()")
 
     def test_clearing_during_date_check_ignores_late_results(self):
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         self.add_photos_with_pending_date_check()
         expect(self.upload).to_be_disabled()
         self.page.get_by_role("button", name="Clear").click()
@@ -1358,7 +1364,7 @@ class PhotoTests(BrowserTestCase):
 
     def test_recovered_photo_date_warns_before_upload(self):
         self.mock_successful_upload()
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         self.page.evaluate("""() => {
           const read = Blob.prototype.arrayBuffer;
           Blob.prototype.arrayBuffer = async function () {
