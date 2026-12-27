@@ -503,8 +503,7 @@ input[type="checkbox"] {
   overflow-wrap: anywhere;
 }
 #folder-name {
-  display: block;
-  color: var(--muted);
+  white-space: pre-wrap;
 }
 #confirm-event {
   margin-top: 12px;
