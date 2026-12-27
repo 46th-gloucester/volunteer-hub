@@ -81,19 +81,19 @@ function updateDateWarnings(checking) {
   const warning = $("date-warning");
   const subject = count === 1 ? "1 photo was" : count + " photos were";
   const text = count ? subject + " taken outside the event dates. Check you've selected the right event." : "";
-  if (count && !warning.textContent) {
-    if (list.contains(focused)) {
-      focused.focus({ preventScroll: true });
-      focused.scrollIntoView({ block: "nearest" });
-    } else list.scrollTop = 0;
-  }
+  const appearing = count && !warning.textContent;
   if (warning.textContent !== text) warning.textContent = text;
+  if (!appearing) return;
+  if (list.contains(focused)) focused.focus({ preventScroll: true });
+  else list.scrollTop = 0;
+  if (list.contains(focused) || focused === $("upload")) focused.scrollIntoView({ block: "nearest" });
 }
 
 function updateControls() {
   $("add-photos").hidden = !picker.selected || picker.future;
   const complete = files.every((entry) => entry.outcome);
   const checking = files.some((entry) => entry.capture === undefined);
+  if (!checking) metadata = Promise.resolve();
   updateDateWarnings(checking);
   const locked = uploading || (!!albumTicket && !complete);
   const canChoose = config.uploads_enabled && !locked;
@@ -195,7 +195,6 @@ function clearSelection() {
 }
 
 function selectionChanged() {
-  if (!files.length) metadata = Promise.resolve();
   $("feedback").textContent = "";
   updateControls();
 }

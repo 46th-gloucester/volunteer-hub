@@ -1269,8 +1269,7 @@ class PhotoTests(BrowserTestCase):
                 expect(self.upload).to_be_enabled()
                 expect(self.page.locator("#date-warning")).to_be_visible(visible=mismatch)
 
-    def pause_date_check(self):
-        self.page.goto(EVENT_LINK)
+    def add_photos_with_pending_date_check(self, extra=0):
         self.page.evaluate("""() => {
           const read = Blob.prototype.arrayBuffer;
           Blob.prototype.arrayBuffer = async function () {
@@ -1280,12 +1279,14 @@ class PhotoTests(BrowserTestCase):
           };
         }""")
 
-    def test_date_check_keeps_the_focused_photo_in_view(self):
-        self.page.set_viewport_size({"width": 1280, "height": 500})
-        self.pause_date_check()
-        photos: list[FilePayload] = [{**PHOTO, "name": f"{i}.png"} for i in range(9)]
+        photos: list[FilePayload] = [{**PHOTO, "name": f"{i}.png"} for i in range(extra)]
         self.page.locator("#files").set_input_files([*photos, OTHER_PHOTO])
         self.page.wait_for_function("typeof finishRead === 'function'")
+
+    def test_date_check_keeps_the_focused_photo_in_view(self):
+        self.page.set_viewport_size({"width": 1280, "height": 500})
+        self.page.goto(EVENT_LINK)
+        self.add_photos_with_pending_date_check(extra=9)
         remove = self.page.get_by_label("Remove 8.png")
         remove.focus()
         self.page.evaluate("finishRead()")
@@ -1293,10 +1294,30 @@ class PhotoTests(BrowserTestCase):
         expect(remove).to_be_focused()
         expect(remove).to_be_in_viewport()
 
+    def test_warning_keeps_upload_in_view_after_skipping_photos(self):
+        self.page.set_viewport_size({"width": 375, "height": 667})
+        self.page.goto(EVENT_LINK)
+        self.add_photos_with_pending_date_check(extra=9)
+        self.page.get_by_role("button", name="Skip to upload").press("Enter")
+        self.page.evaluate("finishRead()")
+        expect(self.page.locator("#date-warning")).to_be_visible()
+        expect(self.upload).to_be_focused()
+        expect(self.upload).to_be_in_viewport()
+
+    def test_removing_the_pending_photo_unblocks_new_date_checks(self):
+        self.page.goto(EVENT_LINK)
+        files = self.page.locator("#files")
+        files.set_input_files(PHOTO)
+        expect(self.upload).to_be_enabled()
+        self.add_photos_with_pending_date_check()
+        self.page.get_by_label("Remove other.png").click()
+        files.set_input_files({**PHOTO, "name": "new.png"})
+        expect(self.upload).to_have_text("Upload 2 photos")
+        self.page.evaluate("finishRead()")
+
     def test_clearing_during_date_check_ignores_late_results(self):
-        self.pause_date_check()
-        self.page.locator("#files").set_input_files(OTHER_PHOTO)
-        self.page.wait_for_function("typeof finishRead === 'function'")
+        self.page.goto(EVENT_LINK)
+        self.add_photos_with_pending_date_check()
         expect(self.upload).to_be_disabled()
         self.page.get_by_role("button", name="Clear").click()
         self.page.locator("#files").set_input_files(PHOTO)
