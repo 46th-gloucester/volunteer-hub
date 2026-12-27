@@ -1499,6 +1499,7 @@ class PhotoTests(BrowserTestCase):
         expect(self.photos_heading).to_have_text("2 photos failed")
         self.page.get_by_role("button", name="Retry").click()
         expect(self.summary).to_have_text("1 uploaded")
+        expect(self.feedback).to_contain_text("Couldn't check the date of other.png")
         expect(self.upload).to_be_hidden()
         expect(self.page.get_by_role("button", name="Start over")).to_be_focused()
 

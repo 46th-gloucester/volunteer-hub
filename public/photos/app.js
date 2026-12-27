@@ -441,6 +441,10 @@ async function uploadBatch() {
 
   const errors = new Set();
   await uploadQueue(files, async (entry) => {
+    if (entry.dateError) {
+      errors.add(entry.dateError);
+      return;
+    }
     if (entry.outcome || paused) return;
     try {
       showStatus(entry, "uploading");
@@ -449,6 +453,7 @@ async function uploadBatch() {
       entry.outcome = result.duplicate ? "duplicate" : "uploaded";
       showStatus(entry, entry.outcome);
     } catch (error) {
+      if (entry.capture === null) entry.dateError = error.message;
       showStatus(entry, "failed", error.message);
       if (error.status === 401 || error.status === 403) paused = true;
       if (!entry.receipt || [401, 403, 409, 422].includes(error.status)) errors.add(error.message);
