@@ -17,9 +17,7 @@ function captureDay(date, offset) {
 }
 
 export async function captureTimes(file) {
-  const { exif = {} } = await exifReader.load(file).catch((cause) => {
-    throw Error(CONVERSION_ERROR, { cause });
-  });
+  const { exif = {} } = await exifReader.load(file);
   const date = exif.DateTimeOriginal?.value?.[0];
   const offset = exif.OffsetTimeOriginal?.value?.[0];
   const times = [];
@@ -68,7 +66,8 @@ function addCaptureTimes(jpeg, times) {
 
 export async function preparePhoto(file, capture) {
   const jpeg = await resizeJpeg(file, 4096, 0.9);
-  return addCaptureTimes(jpeg, (capture ?? await captureTimes(file)).times);
+  if (capture === null) throw Error(`Couldn't check the date of ${file.name}. Start over and select it again.`);
+  return addCaptureTimes(jpeg, capture.times);
 }
 
 export function photoPreview(file) {

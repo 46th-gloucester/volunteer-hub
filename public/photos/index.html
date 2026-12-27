@@ -119,7 +119,13 @@
         <div id="feedback" role="alert"></div>
         <button type="button" id="skip-upload" class="skip" hidden>Skip to upload</button>
         <div id="file-list" class="file-list"></div>
-        <div id="date-warning" role="status"></div>
+        <div class="date-review">
+          <div id="date-warning" role="status"></div>
+          <label hidden>
+            <input id="confirm-dates" type="checkbox" autocomplete="off" required aria-describedby="date-warning">
+            I've checked these photos belong to this event.
+          </label>
+        </div>
         <button id="upload" class="primary" type="button" aria-describedby="date-warning" hidden>Upload photos</button>
         <dialog id="photo-viewer" aria-label="Photo preview">
           <form method="dialog"><button class="secondary" autofocus>Close</button></form>

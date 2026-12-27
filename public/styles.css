@@ -115,7 +115,7 @@ noscript:has(p) + #loading {
 }
 
 [role="alert"]:not(:empty),
-#date-warning:not(:empty) {
+.date-review:has(#date-warning:not(:empty)) {
   margin-bottom: 16px;
   padding: 12px 16px;
   border: 1px solid #efc4c7;
@@ -126,11 +126,12 @@ noscript:has(p) + #loading {
 }
 
 #workspace [role="alert"]:not(:empty, #notice),
-#date-warning:not(:empty) {
+.date-review:has(#date-warning:not(:empty)) {
   margin: 12px 0 0;
 }
 
-#date-warning:not(:empty) {
+.date-review:has(#date-warning:not(:empty)) {
+  padding-bottom: 4px;
   border-color: #e8c77d;
   background: #fff3d6;
   color: #684000;
@@ -383,6 +384,7 @@ fieldset {
 .album-switch label,
 #album-sections label,
 .year-only,
+.date-review label,
 .event {
   display: flex;
   align-items: center;
@@ -476,10 +478,21 @@ input[type="checkbox"] {
   color: inherit;
   font-weight: 700;
 }
-.year-only {
+.year-only,
+.date-review label {
   gap: 8px;
 }
-.year-only input {
+#date-warning {
+  font-weight: 800;
+}
+.date-review label {
+  min-height: 44px;
+  padding-block: 6px;
+  font-size: inherit;
+}
+.year-only input,
+#confirm-dates {
+  flex-shrink: 0;
   width: 17px;
   height: 17px;
 }

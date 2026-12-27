@@ -4,6 +4,7 @@ import { batchProgress, photoHash, sendPhoto, uploadQueue } from "./upload.js";
 
 const $ = (id) => document.getElementById(id);
 
+const confirmDates = $("confirm-dates");
 let config;
 let picker;
 let files = [];
@@ -31,6 +32,7 @@ async function start() {
     }
     $("uploads-disabled").hidden = config.uploads_enabled;
     picker = createPicker(config, () => {
+      confirmDates.checked = false;
       if (albumTicket) clearSelection();
       selectionChanged();
     });
@@ -80,7 +82,8 @@ function updateDateWarnings(checking) {
   const count = flagged.length;
   const warning = $("date-warning");
   const subject = count === 1 ? "1 photo was" : count + " photos were";
-  const text = count ? subject + " taken outside the event dates. Check you've selected the right event." : "";
+  const text = count ? subject + " taken outside the event dates." : "";
+  confirmDates.parentElement.hidden = !count;
   const appearing = count && !warning.textContent;
   if (warning.textContent !== text) warning.textContent = text;
   if (!appearing) return;
@@ -109,10 +112,14 @@ function updateControls() {
   $("dropzone").className = files.length ? "text-button" : "dropzone";
   $("files").disabled = !canChoose;
   $("dropzone").hidden = !canChoose;
-  $("upload").hidden = uploading || !config.uploads_enabled || complete;
-  $("upload").disabled = $("upload").hidden || signingOut || $("add-photos").hidden;
+  const canUpload = files.some((entry) => !entry.outcome && (!albumTicket || entry.capture !== null));
+  $("upload").hidden = uploading || !config.uploads_enabled || !canUpload;
+  const needsConfirmation = !confirmDates.parentElement.hidden && !confirmDates.checked;
+  if (needsConfirmation && document.activeElement === $("upload")) confirmDates.focus();
+  const unavailable = $("upload").hidden || signingOut || $("add-photos").hidden;
+  $("skip-upload").hidden = unavailable;
+  $("upload").disabled = unavailable || needsConfirmation;
   $("upload").ariaDisabled = checking ? "true" : null;
-  $("skip-upload").hidden = $("upload").disabled;
   const label = checking ? "Checking dates..." : "Upload " + count;
   $("upload").textContent = albumTicket ? "Retry" : label;
   $("sign-out").disabled = uploading || signingOut;
@@ -189,6 +196,7 @@ function removeRow(entry) {
 
 function clearSelection() {
   if (uploading) return;
+  confirmDates.checked = false;
   files.forEach(removeRow);
   files = [];
   $("upload-summary").textContent = "";
@@ -260,6 +268,7 @@ async function checkDate(entry) {
     entry.capture = null;
   }
   if (!checkingDates.delete(entry)) return;
+  if (confirmDates.checked && picker.outsideEvent(entry.capture?.day)) confirmDates.checked = false;
   checkDates();
   if (!checkingDates.size) updateControls();
 }
@@ -303,7 +312,8 @@ $("skip-content").onclick = (event) => {
   event.preventDefault();
   $("upload-heading").focus();
 };
-$("skip-upload").onclick = () => $("upload").focus();
+confirmDates.onchange = updateControls;
+$("skip-upload").onclick = () => ($("upload").disabled ? confirmDates : $("upload")).focus();
 
 $("upload").onclick = async () => {
   if (uploading || signingOut || $("upload").ariaDisabled === "true") return;
@@ -338,8 +348,9 @@ $("upload").onclick = async () => {
     lock?.then((sentinel) => sentinel?.release());
     updateControls();
     if (document.activeElement === document.body) {
-      const next = $("upload").hidden ? $("files") : $("upload");
-      next.focus();
+      if (!$("upload").hidden) $("upload").focus();
+      else if ($("files").disabled) $("clear").focus();
+      else $("files").focus();
     }
   }
 };
@@ -360,6 +371,9 @@ function showStatus(entry, state, description = state) {
 }
 
 async function prepareBatch() {
+  if (files.every((entry) => entry.capture === null)) {
+    throw new Error("Couldn't check the photo dates. Try selecting the photos again or exporting them as JPEGs.");
+  }
   await uploadQueue(files, async (entry) => {
     try {
       entry.sha256 ??= await photoHash(entry.file);
@@ -368,15 +382,13 @@ async function prepareBatch() {
       throw new Error(`Couldn't read ${entry.file.name}. Remove it before trying again.`, { cause });
     }
   });
-  const hashes = new Set();
-  const duplicates = [];
+  const unique = new Map();
   for (const entry of files) {
-    if (hashes.has(entry.sha256)) {
-      duplicates.push(entry);
-      continue;
+    const saved = unique.get(entry.sha256);
+    if (!saved || (saved.capture === null && entry.capture !== null)) {
+      entry.index = saved?.index ?? unique.size;
+      unique.set(entry.sha256, entry);
     }
-    entry.index = hashes.size;
-    hashes.add(entry.sha256);
   }
 
   const selected = picker.selected;
@@ -385,11 +397,12 @@ async function prepareBatch() {
     event_id: selected.id,
     existing: selected.existing,
     album: selected.album,
-    count: hashes.size,
+    count: unique.size,
   });
   picker.setFolder(result.folder_url);
   albumTicket = result.album;
-  for (const entry of duplicates) {
+  for (const entry of files) {
+    if (unique.get(entry.sha256) === entry) continue;
     entry.outcome = "duplicate";
     showStatus(entry, entry.outcome);
   }
@@ -428,6 +441,10 @@ async function uploadBatch() {
 
   const errors = new Set();
   await uploadQueue(files, async (entry) => {
+    if (entry.dateError) {
+      errors.add(entry.dateError);
+      return;
+    }
     if (entry.outcome || paused) return;
     try {
       showStatus(entry, "uploading");
@@ -436,6 +453,7 @@ async function uploadBatch() {
       entry.outcome = result.duplicate ? "duplicate" : "uploaded";
       showStatus(entry, entry.outcome);
     } catch (error) {
+      if (entry.capture === null) entry.dateError = error.message;
       showStatus(entry, "failed", error.message);
       if (error.status === 401 || error.status === 403) paused = true;
       if (!entry.receipt || [401, 403, 409, 422].includes(error.status)) errors.add(error.message);
