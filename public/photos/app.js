@@ -60,17 +60,22 @@ function updateProgress() {
 
 function updateDateWarnings(checking) {
   const list = $("file-list");
-  let count = 0;
+  const flagged = [];
+  const remaining = [];
+  const reviewing = !checking && !uploading && !albumTicket && picker.selected;
   for (const entry of files) {
-    const mismatch = !checking && !uploading && !albumTicket && picker.outsideEvent(entry.capture?.day);
+    const mismatch = reviewing && picker.outsideEvent(entry.capture?.day);
     entry.row.classList.toggle("date-mismatch", mismatch);
     entry.remove.ariaDescription = mismatch ? "Taken outside the event dates" : null;
-    if (!mismatch) continue;
-    const next = list.children[count++];
-    if (entry.row === next) continue;
-    if (list.moveBefore) list.moveBefore(entry.row, next);
-    else list.insertBefore(entry.row, next);
+    if (reviewing) (mismatch ? flagged : remaining).push(entry.row);
   }
+  for (const [index, row] of [...flagged, ...remaining].entries()) {
+    const next = list.children[index];
+    if (row === next) continue;
+    if (list.moveBefore) list.moveBefore(row, next);
+    else list.insertBefore(row, next);
+  }
+  const count = flagged.length;
   const warning = $("date-warning");
   const subject = count === 1 ? "1 photo was" : count + " photos were";
   const text = count ? subject + " taken outside the event dates. Check you've selected the right event." : "";

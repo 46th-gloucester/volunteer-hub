@@ -1239,11 +1239,13 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Change").click()
         self.page.get_by_role("button", name="Walk").click()
         expect(warning).to_contain_text("1 photo was taken")
+        expect(remove.nth(1)).to_have_accessible_name("Remove 2024:07:02.jpg")
         self.page.go_back()
         self.page.go_forward()
         expect(warning).to_contain_text("1 photo was taken")
         self.page.get_by_label("Remove 2024:06:30.jpg").click()
         expect(warning).to_be_empty()
+        expect(remove.first).to_have_accessible_name("Remove 2024:07:02.jpg")
         expect(self.upload).to_have_text("Upload 4 photos")
 
     def test_shared_album_checks_only_known_dates(self):
