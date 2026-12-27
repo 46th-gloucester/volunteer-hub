@@ -435,10 +435,8 @@ export function createPicker(config, onChange) {
     const show = $("end-field").hidden;
     showEndDate(show);
     if (show) albumEnd.focus();
-    else {
-      history.replaceState(pickerState(), "", chooserUrl);
-      updateDraft();
-    }
+    else history.replaceState(pickerState(), "", chooserUrl);
+    updateDraft();
   };
   albumYear.onchange = editAlbum;
   yearOnly.onchange = editAlbum;
@@ -466,8 +464,9 @@ export function createPicker(config, onChange) {
   const touched = new Set();
   newAlbumPanel.addEventListener("focusout", ({ target, relatedTarget }) => {
     if (matchingEvents.contains(relatedTarget)) return;
-    if (target === albumEnd) return updateDraft();
-    const field = target.closest("#album-sections, #album-name, #album-date");
+    if (target === albumDate) touched.add(albumDate);
+    if (target === albumDate || target === albumEnd) return updateDraft();
+    const field = target.closest("#album-sections, #album-name");
     if (!field || field.contains(relatedTarget) || touched.has(field)) return;
     touched.add(field);
     readAlbum();
@@ -483,17 +482,23 @@ export function createPicker(config, onChange) {
     if (date === null && /^\d{4}-\d{2}-\d{2} /.test(name))
       return albumError(albumName, "Leave the date out of the event name.");
     if (!sections.length && touched.has(sectionsField)) return albumError(sectionsField, "Choose a section.");
-    if (date === "" && (touched.has(albumDate) || albumEnd.value))
+    if (date !== null && !albumDate.validity.valid) {
+      if (document.activeElement === albumDate) return albumError();
+      if (albumDate.validity.rangeUnderflow)
+        return albumError(albumDate, `Choose a date in ${config.founding_year} or later.`);
+      if (albumDate.validity.rangeOverflow)
+        return albumError(albumDate, "Choose a date that isn't in the future.");
+      if (!touched.has(albumDate) && !albumEnd.value) return albumError();
       return albumError(albumDate, $("end-field").hidden ? "Enter the event date." : "Enter the start date.");
-    if (date && !albumDate.validity.valid) return albumError(albumDate, albumDate.validationMessage);
+    }
     if (!yearOnly.checked && !albumEnd.validity.valid) {
       if (document.activeElement === albumEnd) return albumError();
       if (albumEnd.validity.rangeUnderflow)
         return albumError(albumEnd, "End date must be on or after the start date.");
-      return albumError(albumEnd, albumEnd.validationMessage);
+      return albumError(albumEnd, "Enter a valid end date.");
     }
     albumError();
-    if (!name || name.length > albumName.maxLength || !sections.length || date === "") return null;
+    if (!name || name.length > albumName.maxLength || !sections.length) return null;
     if (date === null && !albumYear.value) return null;
     const year = date ? Number(date.slice(0, 4)) : Number(albumYear.value);
     const album = { name, sections, year, date };

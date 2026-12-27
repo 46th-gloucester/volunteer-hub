@@ -772,6 +772,25 @@ class PhotoTests(BrowserTestCase):
         name.clear()
         expect(preview).to_be_hidden()
 
+    def test_event_date_errors_appear_after_leaving_the_field(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).fill("Camp")
+        self.page.get_by_label("Cubs", exact=True).check()
+        date = self.page.get_by_label("Event date")
+        error = self.page.locator("#album-error")
+        for value, message in (
+            ("1952-12-31", "Choose a date in 1953 or later."),
+            ("9999-01-01", "Choose a date that isn't in the future."),
+            ("", "Enter the event date."),
+        ):
+            date.fill(value)
+            expect(error).to_be_empty()
+            expect(self.page.get_by_role("button", name="Confirm event")).to_be_disabled()
+            date.blur()
+            expect(error).to_have_text(message)
+        self.page.get_by_role("button", name="Add end date").click()
+        expect(error).to_have_text("Enter the start date.")
+
     def test_correcting_a_camp_range_keeps_the_start_based_folder_name(self):
         self.open_new_event()
         self.page.get_by_label("Event name", exact=True).fill("Camp")
