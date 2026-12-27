@@ -125,7 +125,7 @@ async def resolve_destination(
     elif batch.existing:
         folders = await drive.event_folders(request, root, event_year)
         for key, folder in folders.items():
-            if folder.id != batch.existing or (folder.day and folder.day.year != event_year):
+            if folder.id != batch.existing:
                 continue
             if folder.day and folder.day > datetime.now(LONDON).date():
                 break
@@ -236,7 +236,7 @@ async def event_choices(
             choice = event.model_dump()
         choices[key] = choice
 
-    saved = {}
+    saved = []
     today = now.date()
     for year in years:
         folders = await drive.event_folders(request, root, year)
@@ -256,18 +256,19 @@ async def event_choices(
                     continue
             elif year_only or date > today or (day and not nearby(day, date, folder.end_date)):
                 continue
-            saved[folder.id] = {
+            choice = {
                 "existing": folder.id,
                 "folder_url": drive.FOLDER_URL + folder.id,
                 "title": folder.title,
                 "sections": folder.sections,
-                "year": date.year if date else year,
+                "year": year,
                 "startsAt": datetime.combine(date, time.min, LONDON) if date else None,
             }
             if folder.end_date:
-                saved[folder.id]["endsAt"] = datetime.combine(folder.end_date, time.max, LONDON)
+                choice["endsAt"] = datetime.combine(folder.end_date, time.max, LONDON)
+            saved.append(choice)
 
-    return [*choices.values(), *saved.values()]
+    return [*choices.values(), *saved]
 
 
 @router.get("/events")

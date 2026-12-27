@@ -363,7 +363,7 @@ class AlbumLinkTests(UploadTestCase):
         self.db.execute(
             "INSERT INTO counters (root_id, folder_id, next_number) VALUES (?, 'walk', 42)", (ROOT,)
         )
-        with patch.object(drive, "verify_folder"):
+        with patch.object(drive, "verify_folder", return_value={}):
             self.assertEqual(self.client.get(url).json()["folder_url"], drive.FOLDER_URL + "walk")
             response = self.client.post("/api/uploads/batch", json=self.batch)
         self.assertEqual(response.json()["folder_url"], drive.FOLDER_URL + "walk")
@@ -409,17 +409,17 @@ class AlbumLinkTests(UploadTestCase):
 
 class EventMatchingTests(UploadTestCase):
     def test_camp_matches_through_the_day_after_it_ends(self):
-        camp = drive.EventFolder("folder", ["Cubs"], date(2023, 12, 28), "Camp", date(2024, 1, 4))
+        camp = drive.EventFolder("folder", ["Cubs"], date(2024, 1, 28), "Camp", date(2024, 2, 4))
         with (
             patch("src.hub.scoutworks.events_for", return_value=[]),
             patch.object(drive, "event_folders", return_value={"manual:camp": camp}),
         ):
-            for day in ("2024-01-01", "2024-01-03", "2024-01-04", "2024-01-05"):
+            for day in ("2024-02-01", "2024-02-03", "2024-02-04", "2024-02-05"):
                 with self.subTest(day=day):
                     (match,) = self.client.get(f"/api/album-matches?day={day}").json()["matches"]
-                    self.assertEqual(match["year"], 2023)
-                    self.assertEqual(match["endsAt"], "2024-01-04T23:59:59.999999Z")
-            self.assertEqual(self.client.get("/api/album-matches?day=2024-01-06").json()["matches"], [])
+                    self.assertEqual(match["year"], 2024)
+                    self.assertEqual(match["endsAt"], "2024-02-04T23:59:59.999999Z")
+            self.assertEqual(self.client.get("/api/album-matches?day=2024-02-06").json()["matches"], [])
 
     def test_nearby_matches_span_new_year_and_show_the_closest_first(self):
         camp = Event(

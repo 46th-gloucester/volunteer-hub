@@ -316,7 +316,7 @@ export function createPicker(config, onChange) {
     }
     if (request !== eventRequest) return;
     request.events = data.events.filter(event => event.startsAt).reverse();
-    for (const event of request.events) event.year ??= year;
+    for (const event of request.events) event.year = year;
     request.undated = data.events.filter(event => !event.startsAt);
     request.undated.sort((a, b) => a.title.localeCompare(b.title, "en-GB"));
     renderEvents();
