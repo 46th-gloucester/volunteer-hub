@@ -174,10 +174,9 @@ class PhotoTests(BrowserTestCase):
 
     def test_shared_undated_album_uploads_to_the_original_folder(self):
         album = {**SAVED, "startsAt": None, "folder_url": FOLDER_URL}
-        self.page.route(
-            "**/api/events?year=2024",
-            lambda r: r.fulfill(json={"events": [{**EVENT, "id": "first"}, album]}),
-        )
+        awards = {**album, "existing": "awards", "title": "Awards", "folder_url": FOLDER_URL + "-awards"}
+        events = [{**EVENT, "id": "first"}, awards, album]
+        self.page.route("**/api/events?year=2024", lambda r: r.fulfill(json={"events": events}))
         self.page.add_init_script("navigator.share = async ({url}) => window.shared = url")
         self.page.goto("/photos/")
         year = self.page.get_by_role("spinbutton", name="Year")
@@ -1721,22 +1720,32 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Camp").click()
         expect(self.upload).to_have_text("Upload 1 photo")
 
-    def test_unpublished_shared_event_keeps_other_choices_in_forward_history(self):
-        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [SAVED]}))
-        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, SAVED]}), times=1)
+    def check_rejected_shared_destination(self, link, destination, status):
+        walk = {**SAVED, "existing": "other"}
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [walk]}))
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [destination, walk]}), times=1)
         self.page.route(
-            "**/api/uploads/batch*", lambda r: r.fulfill(status=404, json={"detail": "Event unavailable"})
+            "**/api/uploads/batch*", lambda r: r.fulfill(status=status, json={"detail": "Event unavailable"})
         )
-        self.page.goto(EVENT_LINK)
+        self.page.add_init_script("""
+            navigator.share = undefined;
+            navigator.clipboard.writeText = () => new Promise(resolve => window.finishCopy = resolve);
+        """)
+        self.page.goto(link)
         self.page.get_by_role("button", name="Change").click()
         self.page.get_by_role("button", name="Walk").click()
         self.page.go_back()
         self.page.go_back()
         expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
 
+        share = self.page.get_by_role("button", name="Share", exact=True)
+        share.click()
+        expect(share).to_be_disabled()
         self.page.locator("#files").set_input_files(PHOTO)
         self.upload.click()
         expect(self.feedback).to_have_text("Event unavailable")
+        self.page.evaluate("finishCopy()")
+        expect(self.page.locator("#link-status")).to_be_empty()
         self.page.go_forward()
         self.page.go_forward()
         expect(self.page.get_by_role("heading", name="Walk")).to_be_visible()
@@ -1745,6 +1754,12 @@ class PhotoTests(BrowserTestCase):
         self.page.go_back()
         self.page.go_back()
         expect(self.page.get_by_role("searchbox")).to_be_visible()
+
+    def test_unpublished_shared_event_keeps_other_choices_in_forward_history(self):
+        self.check_rejected_shared_destination(EVENT_LINK, EVENT, 404)
+
+    def test_unavailable_shared_album_keeps_other_choices_in_forward_history(self):
+        self.check_rejected_shared_destination(EXISTING_LINK, {**SAVED, "title": "Camp"}, 409)
 
     def test_removing_a_photo_preserves_the_other_preview(self):
         self.page.goto(EVENT_LINK)
