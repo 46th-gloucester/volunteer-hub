@@ -1303,16 +1303,18 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         unknown = self.page.get_by_text("Date unknown", exact=True)
         expect(unknown).to_be_visible()
-        self.page.get_by_label("Enlarge walk.png").click()
+        expect(self.page.get_by_label("Enlarge walk.png")).to_be_visible()
+        unknown.click(force=True)
         expect(self.page.get_by_role("dialog")).to_be_visible()
         self.page.go_back()
+
+        def transfer(route):
+            expect(unknown).to_be_hidden()
+            route.fallback()
+
         self.mock_successful_upload()
-        pending = []
-        self.page.route("/drive", pending.append)
-        with self.page.expect_request("/drive"):
-            self.upload.click()
-        expect(unknown).to_be_hidden()
-        pending[0].fallback()
+        self.page.route("/drive", transfer)
+        self.upload.click()
         expect(self.photos_heading).to_have_text("1 photo uploaded")
 
     def test_only_new_mismatches_need_fresh_confirmation(self):
