@@ -58,7 +58,7 @@ test("uploads reject a browser fallback to PNG", async (t) => {
   await assert.rejects(preparePhoto(photo), /convert/);
 });
 
-test("capture dates use the camera day unless an offset identifies a London instant", async () => {
+test("capture dates use the camera day without an offset and London time with one", async () => {
   for (const [date, offset, expected] of [
     ["2024:02:29 23:59:59", null, "2024-02-29"],
     ["2024:06:30 23:30:00", null, "2024-06-30"],
@@ -71,8 +71,12 @@ test("capture dates use the camera day unless an offset identifies a London inst
   ]) {
     const bytes = Buffer.from(source);
     bytes.write(date, bytes.indexOf("2025:06:23 13:42:20"));
-    if (offset) bytes.write(offset, bytes.indexOf("+01:00"));
-    else bytes.writeUInt16BE(0x9012, bytes.indexOf(Buffer.from([0x90, 0x11])));
+    if (offset) {
+      bytes.write(offset, bytes.indexOf("+01:00"));
+    } else {
+      // Change OffsetTimeOriginal to OffsetTimeDigitized to simulate a missing capture offset.
+      bytes.writeUInt16BE(0x9012, bytes.indexOf(Buffer.from([0x90, 0x11])));
+    }
     const capture = await captureTimes(new File([bytes], "camp.jpg"));
     assert.equal(capture.day, expected, date + " " + offset);
   }
@@ -81,6 +85,7 @@ test("capture dates use the camera day unless an offset identifies a London inst
 test("only capture time and offset survive in the uploaded EXIF", async (t) => {
   mockImages(t);
   const capture = await captureTimes(photo);
+  t.mock.method(photo, "arrayBuffer", async () => { throw new Error("Metadata already read"); });
   const copy = await preparePhoto(photo, capture);
   const { exif } = ExifReader.load(await copy.arrayBuffer(), { expanded: true });
   assert.deepEqual(Object.keys(exif).sort(), ["DateTimeOriginal", "Exif IFD Pointer", "OffsetTimeOriginal"]);
