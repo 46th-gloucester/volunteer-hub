@@ -287,14 +287,19 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_role("radio", name="New event")).to_be_checked()
         expect(self.page.get_by_role("combobox", name="Year")).to_have_value("1996")
 
-    def test_editing_a_shared_album_preserves_its_start_date(self):
-        album = {**ALBUM, "date": "1996-06-23"}
+    def test_editing_a_shared_album_preserves_its_dates(self):
+        album = {**ALBUM, "date": "1996-06-23", "end_date": "1996-06-25"}
         self.page.route("/api/album-links/" + ALBUM_ID, lambda r: r.fulfill(json=album))
         self.page.goto(ALBUM_LINK)
         self.page.get_by_role("button", name="Change").click()
         date = self.page.get_by_label("Start date")
         expect(date).to_be_visible()
         expect(date).to_have_value(album["date"])
+        expect(self.page.get_by_label("End date")).to_have_value(album["end_date"])
+        self.page.go_back()
+        details = self.page.locator("#destination-details")
+        expect(details).to_be_visible()
+        expect(details).to_contain_text("23 \u2013 25 June 1996")
 
     def test_back_restores_a_shared_album_after_change(self):
         self.page.route("/api/album-links/" + ALBUM_ID, lambda r: r.fulfill(json=ALBUM))
@@ -428,6 +433,18 @@ class PhotoTests(BrowserTestCase):
         month.select_option("")
         expect(self.page.locator("#events > :visible")).to_contain_text(["Walk", "Today", "Camp"])
 
+    def test_completed_camp_appears_in_its_final_month(self):
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
+        camp = {**SAVED, "endsAt": "2024-07-02T23:59:59+01:00"}
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [camp]}))
+        self.page.goto("/photos/")
+        month = self.page.get_by_role("combobox", name="Month")
+        month.select_option("08")
+        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        month.select_option("07")
+        self.page.get_by_role("button", name="Walk").click()
+        expect(self.page.locator("#destination-details")).to_contain_text("1 June \u2013 2 July 2024")
+
     def test_changing_a_shared_event_opens_near_today(self):
         self.load_events_around_today(EVENT_LINK)
         self.page.get_by_role("button", name="Change").click()
@@ -493,6 +510,7 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.locator("#events-status")).to_have_text("No events found.")
 
     def test_event_filters_use_london_dates(self):
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
         self.page.goto("/photos/")
         self.page.get_by_role("combobox", name="Month").select_option("07")
         expect(self.page.get_by_role("button", name="Camp")).to_contain_text("1 \u2013 3 July")
@@ -522,6 +540,7 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_role("link", name="Open in Drive")).to_have_attribute("href", FOLDER_URL)
 
     def test_back_after_refresh_reapplies_the_latest_filters(self):
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, SAVED]}))
         for field in ("month", "search"):
             with self.subTest(field=field):
@@ -622,6 +641,7 @@ class PhotoTests(BrowserTestCase):
         expect(warning).to_be_empty()
 
     def test_section_and_month_filters_find_saved_events(self):
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
         saved = {
             "existing": "folder",
             "title": "Hill walk",
@@ -725,7 +745,7 @@ class PhotoTests(BrowserTestCase):
         error = self.page.locator("#album-error")
         expect(error).to_contain_text("Enter an event name")
         self.page.get_by_label("Cubs", exact=True).check()
-        self.page.get_by_label("Start date").fill("2025-06-02")
+        self.page.get_by_label("Event date", exact=True).fill("2025-06-02")
         expect(error).to_contain_text("Enter an event name")
         expect(name).to_have_attribute("aria-invalid", "true")
         name.fill("Camp")
@@ -739,7 +759,7 @@ class PhotoTests(BrowserTestCase):
         name = self.page.get_by_label("Event name", exact=True)
         name.fill("  Summer camp  ")
         self.page.get_by_label("Scouts", exact=True).check()
-        date = self.page.get_by_label("Start date")
+        date = self.page.get_by_label("Event date", exact=True)
         date.fill("2025-07-18")
         expect(preview).to_be_visible()
         self.assertEqual(preview.inner_text(), "2025-07-18 Summer camp (Scouts)")
@@ -757,11 +777,109 @@ class PhotoTests(BrowserTestCase):
         name.clear()
         expect(preview).to_be_hidden()
 
+    def test_event_date_errors_appear_after_leaving_the_field(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).fill("Camp")
+        self.page.get_by_label("Cubs", exact=True).check()
+        date = self.page.get_by_label("Event date", exact=True)
+        error = self.page.locator("#album-error")
+        for value, message in (
+            ("1952-12-31", "Choose a date in 1953 or later."),
+            ("9999-01-01", "Choose a date that isn't in the future."),
+            ("", "Enter the event date."),
+        ):
+            date.fill(value)
+            expect(error).to_be_empty()
+            expect(self.page.get_by_role("button", name="Confirm event")).to_be_disabled()
+            date.blur()
+            expect(error).to_have_text(message)
+        self.page.get_by_role("button", name="Add end date").click()
+        expect(error).to_have_text("Enter the start date.")
+
+    def test_correcting_a_camp_range_keeps_the_start_based_folder_name(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).fill("Camp")
+        self.page.get_by_label("Cubs", exact=True).check()
+        self.page.get_by_label("Event date", exact=True).fill("2024-07-18")
+        self.page.get_by_role("button", name="Add end date").click()
+        start = self.page.get_by_label("Start date")
+        end = self.page.get_by_label("End date")
+        confirm = self.page.get_by_role("button", name="Confirm event")
+        expect(end).to_be_focused()
+        end.fill("2024-07-20")
+        self.page.reload()
+        expect(end).to_have_value("2024-07-20")
+        expect(self.page.get_by_label("Folder name")).to_have_text("2024-07-18 Camp (Cubs)")
+        start.fill("2024-07-21")
+        expect(end).to_have_value("2024-07-20")
+        expect(confirm).to_be_disabled()
+        expect(self.page.locator("#album-error")).to_be_empty()
+        start.blur()
+        expect(end).to_have_attribute("aria-invalid", "true")
+        end.fill("2024-07-23")
+        expect(self.page.get_by_label("Folder name")).to_have_text("2024-07-21 Camp (Cubs)")
+        confirm.click()
+        self.page.reload()
+        expect(self.page.locator("#destination-details")).to_contain_text("21 \u2013 23 July 2024")
+        self.page.go_back()
+        expect(end).to_have_value("2024-07-23")
+        year_only = self.page.get_by_label("I only know the year")
+        year_only.check()
+        expect(end).to_be_hidden()
+        year_only.uncheck()
+        self.page.get_by_role("button", name="Add end date").click()
+        expect(end).to_be_empty()
+
+    def open_invalid_date_range(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).fill("Walk")
+        self.page.get_by_label("Cubs", exact=True).check()
+        self.page.get_by_label("Event date", exact=True).fill("2024-07-18")
+        self.page.get_by_role("button", name="Add end date").click()
+        end = self.page.get_by_label("End date")
+        end.fill("2024-07-17")
+        return end
+
+    def test_clearing_the_end_date_allows_confirmation(self):
+        end = self.open_invalid_date_range()
+        confirm = self.page.get_by_role("button", name="Confirm event")
+        end.press("Delete")
+        expect(confirm).to_be_disabled()
+        for key in ("ArrowRight", "Delete", "ArrowRight", "Delete"):
+            end.press(key)
+        expect(confirm).to_be_enabled()
+
+    def test_removing_an_invalid_end_date_restores_the_single_day_event(self):
+        end = self.open_invalid_date_range()
+        error = self.page.locator("#album-error")
+        expect(self.page.get_by_role("button", name="Confirm event")).to_be_disabled()
+        expect(error).to_be_empty()
+        end.blur()
+        expect(error).to_have_text("End date must be on or after the start date.")
+        expect(end).to_have_attribute("aria-invalid", "true")
+        self.page.get_by_role("button", name="Remove end date").click()
+        expect(error).to_be_empty()
+        expect(end).to_be_hidden()
+        self.page.reload()
+        expect(self.page.get_by_label("Event date", exact=True)).to_have_value("2024-07-18")
+        self.page.get_by_role("button", name="Confirm event").click()
+        expect(self.page.locator("#destination-details")).to_contain_text("18 July 2024")
+
+    def test_invalid_end_date_does_not_interrupt_selecting_a_suggestion(self):
+        self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [SAVED]}))
+        self.open_new_event()
+        self.page.get_by_label("Whole Group", exact=True).check()
+        self.page.get_by_label("Event date", exact=True).fill("2024-06-02")
+        self.page.get_by_role("button", name="Add end date").click()
+        self.page.get_by_label("End date").fill("2024-06-01")
+        self.page.get_by_role("button", name="Walk").click()
+        expect(self.page.locator("#destination-title")).to_have_text("Walk")
+
     def test_back_keeps_a_dated_event_in_date_mode(self):
         self.open_new_event()
         cubs = self.page.get_by_label("Cubs", exact=True)
         cubs.check()
-        date = self.page.get_by_label("Start date")
+        date = self.page.get_by_label("Event date", exact=True)
         date.fill("2000-03-03")
         self.page.get_by_role("link", name="Volunteer Hub").click()
         self.page.go_back()
@@ -788,24 +906,25 @@ class PhotoTests(BrowserTestCase):
 
     def test_year_only_event_needs_a_name_without_a_date(self):
         self.open_year_only_matches()
-        separate = self.page.get_by_role("button", name="Create a separate event")
-        expect(separate).to_be_disabled()
+        expect(self.page.get_by_role("button", name="Picnic")).to_be_visible()
+        confirm = self.page.get_by_role("button", name="Confirm event")
+        expect(confirm).to_be_disabled()
         name = self.page.get_by_label("Event name", exact=True)
         name.fill("1996-06-01 Summer camp")
         expect(self.page.locator("#album-error")).to_contain_text("Leave the date out")
-        expect(separate).to_be_disabled()
+        expect(confirm).to_be_disabled()
         name.fill("Summer camp")
         preview = self.page.get_by_label("Folder name")
         expect(preview).to_be_visible()
         expect(preview).to_have_text("Summer camp (Cubs)")
-        separate.click()
+        confirm.click()
         self.page.reload()
         expect(self.page.get_by_role("heading", name="Summer camp")).to_be_visible()
         expect(self.page.locator("#destination-details")).to_have_text("Cubs · 1996")
         self.page.get_by_role("button", name="Change").click()
         expect(name).to_have_value("Summer camp")
         expect(self.page.get_by_role("combobox", name="Year")).to_have_value("1996")
-        expect(separate).to_be_enabled()
+        expect(confirm).to_be_enabled()
 
     def test_back_while_reloading_a_match_returns_to_the_draft(self):
         match = self.open_year_only_matches()
@@ -860,7 +979,7 @@ class PhotoTests(BrowserTestCase):
     def test_browsing_months_waits_for_a_date_before_searching(self):
         self.open_new_event()
         self.page.get_by_label("Cubs", exact=True).check()
-        date = self.page.get_by_label("Start date", exact=True)
+        date = self.page.get_by_label("Event date", exact=True)
         requests = []
         self.page.on("request", requests.append)
         date.focus()
@@ -893,7 +1012,7 @@ class PhotoTests(BrowserTestCase):
         self.open_new_event()
         cubs = self.page.get_by_label("Cubs", exact=True)
         cubs.check()
-        self.page.get_by_label("Start date").fill("2024-06-02")
+        self.page.get_by_label("Event date", exact=True).fill("2024-06-02")
         results = self.page.get_by_role("group", name="Select an existing event")
         expect(results.get_by_role("button")).to_have_count(1)
         results.get_by_role("button", name="Camp").click()
@@ -932,7 +1051,7 @@ class PhotoTests(BrowserTestCase):
         self.page.route("**/api/album-matches?day=2024-07-02", lambda r: r.fulfill(json={"matches": [match]}))
         self.open_new_event()
         self.page.get_by_label("Cubs", exact=True).check()
-        date = self.page.get_by_label("Start date")
+        date = self.page.get_by_label("Event date", exact=True)
         with self.page.expect_request("**/api/album-matches?day=2024-07-01"):
             date.fill("2024-07-01")
         date.fill("2024-07-02")
@@ -972,7 +1091,7 @@ class PhotoTests(BrowserTestCase):
         name = self.page.get_by_label("Event name", exact=True)
         name.fill("Woodland walk")
         self.page.get_by_label("Cubs", exact=True).check()
-        date = self.page.get_by_label("Start date")
+        date = self.page.get_by_label("Event date", exact=True)
         with self.page.expect_request(lookup):
             date.fill("2024-05-01")
         confirm = self.page.get_by_role("button", name="Confirm event")
@@ -997,7 +1116,7 @@ class PhotoTests(BrowserTestCase):
                 self.open_new_event()
                 self.page.get_by_label("Event name", exact=True).fill("Camp")
                 self.page.get_by_label("Cubs", exact=True).check()
-                self.page.get_by_label("Start date").fill("2024-05-01")
+                self.page.get_by_label("Event date", exact=True).fill("2024-05-01")
                 expect(self.page.locator("#match-status")).to_contain_text(message)
                 self.page.get_by_role("button", name="Confirm event").click()
                 expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
@@ -1264,7 +1383,7 @@ class PhotoTests(BrowserTestCase):
         self.open_new_event()
         self.page.get_by_label("Event name", exact=True).fill("Walk")
         self.page.get_by_label("Cubs", exact=True).check()
-        self.page.get_by_label("Start date").fill("2024-06-01")
+        self.page.get_by_label("Event date", exact=True).fill("2024-06-01")
         self.page.get_by_role("button", name="Confirm event").click()
         self.mock_successful_upload()
         self.page.locator("#files").set_input_files(PHOTO)
@@ -1278,7 +1397,7 @@ class PhotoTests(BrowserTestCase):
         self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [SAVED]}))
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [SAVED]}))
         self.page.get_by_role("button", name="Change").click()
-        expect(self.page.get_by_label("Start date")).to_have_value("2024-06-01")
+        expect(self.page.get_by_label("Event date", exact=True)).to_have_value("2024-06-01")
         expect(self.page.locator("#matching-events")).to_contain_text("Walk")
         self.page.get_by_role("radio", name="Existing event").check()
         self.page.get_by_role("button", name="Walk").click()
@@ -1298,7 +1417,7 @@ class PhotoTests(BrowserTestCase):
         self.page.route("**/api/album-matches?day=2024-01-01", lambda r: r.fulfill(json={"matches": [walk]}))
         self.open_new_event()
         self.page.get_by_label("Cubs", exact=True).check()
-        self.page.get_by_label("Start date").fill("2024-01-01")
+        self.page.get_by_label("Event date", exact=True).fill("2024-01-01")
         self.page.get_by_role("button", name="Walk").click()
         self.check_saved_album_upload(2023, walk["existing"])
 
@@ -1714,7 +1833,7 @@ class PhotoTests(BrowserTestCase):
         name = self.page.get_by_label("Event name", exact=True)
         name.fill("Picnic")
         self.page.get_by_label("Cubs", exact=True).check()
-        self.page.get_by_label("Start date").fill("2025-07-18")
+        self.page.get_by_label("Event date", exact=True).fill("2025-07-18")
         self.page.get_by_role("button", name="Confirm event").click()
         self.page.go_back()
         name.fill("Walk")

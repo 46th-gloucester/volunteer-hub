@@ -99,6 +99,7 @@ class Album(NamedTuple):
     sections: list[str]
     day: date | None
     title: str
+    end_date: date | None = None
 
     @property
     def name(self) -> str:
@@ -111,6 +112,17 @@ class EventFolder(NamedTuple):
     sections: list[str]
     day: date | None
     title: str
+    end_date: date | None = None
+
+
+def album_end(props, day: date | None) -> date | None:
+    if not day or "endDate" not in props:
+        return None
+    try:
+        end = date.fromisoformat(props["endDate"])
+    except (ValueError, TypeError):
+        return None
+    return end if end >= day else None
 
 
 async def event_folders(request, root_id, year: int):
@@ -132,14 +144,14 @@ async def event_folders(request, root_id, year: int):
         try:
             sections = SECTIONS.validate_json(props.get("sections", ""))
             day = date.fromisoformat(props["date"]) if "date" in props else None
-        except ValueError:
+        except (TypeError, ValueError):
             continue
         if not sections or not all(sections) or (day and day.year != year):
             continue
         title = folder["name"].removesuffix(f" ({section_label(sections)})")
         if day:
             title = title.removeprefix(f"{day} ")
-        albums[key] = EventFolder(folder["id"], sections, day, title)
+        albums[key] = EventFolder(folder["id"], sections, day, title, album_end(props, day))
     return albums
 
 
@@ -147,21 +159,20 @@ def escape_query_value(value):
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
-async def cached_folder_is_valid(request, folder_id: str) -> bool:
+async def cached_folder(request, folder_id: str):
     try:
-        await verify_folder(request, folder_id)
+        return await verify_folder(request, folder_id, fields="appProperties")
     except HTTPException as exc:
-        if exc.status_code == 409:
-            return False
-        raise
-    return True
+        if exc.status_code != 409:
+            raise
+        return None
 
 
 async def get_or_create_album(request, album: Album, key: str):
     root_id = binding(request, "GOOGLE_DRIVE_PHOTO_ARCHIVE_ID")
     slot = "album:" + key
     cached = await upload_index.find_folder(request, root_id, slot)
-    if cached and await cached_folder_is_valid(request, cached):
+    if cached and await cached_folder(request, cached) is not None:
         return cached
 
     folder = await find_folder(
@@ -179,6 +190,8 @@ async def get_or_create_album(request, album: Album, key: str):
     properties = {"hubRoot": root_id, "album": key, "sections": SECTIONS.dump_json(album.sections).decode()}
     if album.day:
         properties["date"] = album.day.isoformat()
+        if album.end_date:
+            properties["endDate"] = album.end_date.isoformat()
     if any(len(name) + len(value.encode()) > 124 for name, value in properties.items()):
         raise HTTPException(422, "Event details are too long for Drive. Contact a group admin.")
 

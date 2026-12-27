@@ -20,7 +20,10 @@ export function createPicker(config, onChange) {
   const list = $("events");
   const newAlbumPanel = $("new-album-panel");
   const albumName = $("album-name");
+  const albumDates = $("album-dates");
   const albumDate = $("album-date");
+  const albumEnd = $("album-end");
+  const toggleEnd = $("toggle-end");
   const albumYear = $("album-year");
   const yearOnly = $("year-only");
   const sectionsField = $("album-sections");
@@ -98,6 +101,7 @@ export function createPicker(config, onChange) {
         name: albumName.value,
         sections: selectedSections(),
         date: albumDate.value,
+        end_date: yearOnly.checked ? "" : albumEnd.value,
         yearOnly: yearOnly.checked,
         year: Number(albumYear.value),
       };
@@ -119,6 +123,9 @@ export function createPicker(config, onChange) {
     if (!draft && state.sub === sub) return; // Browsing existing events leaves the other form untouched.
     albumName.value = typeof draft?.name === "string" ? draft.name : "";
     albumDate.value = draft?.date || "";
+    albumEnd.value = draft?.end_date || "";
+    showEndDate(Boolean(albumEnd.value));
+    albumEnd.min = albumDate.value;
     albumYear.value = draft?.year ?? eventYear.max;
     yearOnly.checked = draft?.yearOnly === true || draft?.date === null;
     const sections = Array.isArray(draft?.sections) ? draft.sections : [];
@@ -225,7 +232,7 @@ export function createPicker(config, onChange) {
     let when = album?.year ?? choice.year;
     if (album?.date || startsAt) {
       const start = new Date(album?.date || startsAt);
-      const end = new Date(endsAt);
+      const end = new Date(album?.end_date || endsAt);
       when = end > start ? fullDate.formatRange(start, end) : fullDate.format(start);
     }
     $("destination-details").textContent = (names || "Whole Group") + " · " + when;
@@ -331,7 +338,7 @@ export function createPicker(config, onChange) {
       const parts = dateFormat.formatToParts(start);
       button.querySelector(".event-date span").textContent = parts.find((p) => p.type === "day").value;
       button.querySelector(".event-date small").textContent = parts.find((p) => p.type === "month").value;
-      if (end > start && dateFormat.format(start) !== dateFormat.format(end))
+      if (end > start && fullDate.format(start) !== fullDate.format(end))
         sections += " · " + dateFormat.formatRange(start, end);
     } else {
       button.querySelector(".event-date").remove();
@@ -364,6 +371,7 @@ export function createPicker(config, onChange) {
     const renderTime = Date.now();
     const { year } = eventRequest;
     const month = eventMonth.value;
+    const selectedMonth = year + "-" + month;
     const showToday = year === Number(eventYear.max) && (!month || month === today.slice(5, 7));
     list.replaceChildren(divider);
     const dated = month === "undated" ? [] : eventRequest.events;
@@ -371,7 +379,10 @@ export function createPicker(config, onChange) {
       const start = new Date(event.startsAt);
       const date = londonDate.format(start);
       const ongoing = showToday && date < today && Date.parse(event.endsAt) > renderTime;
-      if (month && date.slice(5, 7) !== month && !ongoing) continue;
+      if (month) {
+        const end = event.endsAt ? londonDate.format(new Date(event.endsAt)) : date;
+        if (date.slice(0, 7) > selectedMonth || end.slice(0, 7) < selectedMonth) continue;
+      }
       list.insertBefore(eventButton(event, start), date < today && !ongoing ? divider : null);
     }
     if (!showToday) divider.remove();
@@ -415,6 +426,18 @@ export function createPicker(config, onChange) {
   $("choose-new").onchange = showMode;
   albumName.oninput = updateDraft;
   albumDate.onchange = editAlbum;
+  albumEnd.oninput = updateDraft;
+  // Editing individual date segments can change validity without firing input.
+  albumEnd.onkeyup = () => {
+    if (!albumEnd.value) updateDraft();
+  };
+  toggleEnd.onclick = () => {
+    const show = $("end-field").hidden;
+    showEndDate(show);
+    if (show) albumEnd.focus();
+    else history.replaceState(pickerState(), "", chooserUrl);
+    updateDraft();
+  };
   albumYear.onchange = editAlbum;
   yearOnly.onchange = editAlbum;
 
@@ -426,6 +449,14 @@ export function createPicker(config, onChange) {
     editAlbum();
   };
 
+  function showEndDate(show) {
+    if (!show) albumEnd.value = "";
+    $("end-field").hidden = !show;
+    $("date-label").textContent = show ? "Start date" : "Event date";
+    toggleEnd.textContent = show ? "Remove end date" : "Add end date";
+    toggleEnd.ariaExpanded = String(show);
+  }
+
   function selectedSections() {
     return Array.from(sectionsField.querySelectorAll(":checked"), input => input.value);
   }
@@ -433,7 +464,9 @@ export function createPicker(config, onChange) {
   const touched = new Set();
   newAlbumPanel.addEventListener("focusout", ({ target, relatedTarget }) => {
     if (matchingEvents.contains(relatedTarget)) return;
-    const field = target.closest("#album-sections, #album-name, #album-date");
+    if (target === albumDate) touched.add(albumDate);
+    if (target === albumDate || target === albumEnd) return updateDraft();
+    const field = target.closest("#album-sections, #album-name");
     if (!field || field.contains(relatedTarget) || touched.has(field)) return;
     touched.add(field);
     readAlbum();
@@ -449,17 +482,32 @@ export function createPicker(config, onChange) {
     if (date === null && /^\d{4}-\d{2}-\d{2} /.test(name))
       return albumError(albumName, "Leave the date out of the event name.");
     if (!sections.length && touched.has(sectionsField)) return albumError(sectionsField, "Choose a section.");
-    if (date === "" && touched.has(albumDate)) return albumError(albumDate, "Enter the start date.");
-    if (date && !albumDate.validity.valid) return albumError(albumDate, albumDate.validationMessage);
+    if (date !== null && !albumDate.validity.valid) {
+      if (albumDate.matches(":focus-within")) return albumError();
+      if (albumDate.validity.rangeUnderflow)
+        return albumError(albumDate, `Choose a date in ${config.founding_year} or later.`);
+      if (albumDate.validity.rangeOverflow)
+        return albumError(albumDate, "Choose a date that isn't in the future.");
+      if (!touched.has(albumDate) && !albumEnd.value) return albumError();
+      return albumError(albumDate, $("end-field").hidden ? "Enter the event date." : "Enter the start date.");
+    }
+    if (!yearOnly.checked && !albumEnd.validity.valid) {
+      if (albumDate.matches(":focus-within") || albumEnd.matches(":focus-within")) return albumError();
+      if (albumEnd.validity.rangeUnderflow)
+        return albumError(albumEnd, "End date must be on or after the start date.");
+      return albumError(albumEnd, "Enter a valid end date.");
+    }
     albumError();
-    if (!name || name.length > albumName.maxLength || !sections.length || date === "") return null;
+    if (!name || name.length > albumName.maxLength || !sections.length) return null;
     if (date === null && !albumYear.value) return null;
     const year = date ? Number(date.slice(0, 4)) : Number(albumYear.value);
-    return { album: { name, sections, year, date }, title: name };
+    const album = { name, sections, year, date };
+    if (date && albumEnd.value) album.end_date = albumEnd.value;
+    return { album, title: name };
   }
 
   function albumError(invalid, message = "") {
-    for (const field of [albumName, sectionsField, albumDate]) {
+    for (const field of [albumName, sectionsField, albumDate, albumEnd]) {
       field.ariaInvalid = String(field === invalid);
     }
     if ($("album-error").textContent !== message) $("album-error").textContent = message;
@@ -469,8 +517,10 @@ export function createPicker(config, onChange) {
   let lookup;
   function editAlbum() {
     const byYear = yearOnly.checked;
-    $("start-field").hidden = byYear;
-    albumDate.disabled = byYear;
+    albumDates.hidden = byYear;
+    albumDates.disabled = byYear;
+    if (byYear) showEndDate(false);
+    albumEnd.min = albumDate.value;
     $("year-field").hidden = !byYear;
     albumYear.disabled = !byYear;
 
@@ -492,8 +542,6 @@ export function createPicker(config, onChange) {
 
   function updateDraft() {
     const pending = lookup && !lookup.matches;
-    const hasMatches = !panel.hidden && matchingEvents.childElementCount > 0;
-    confirmEvent.textContent = hasMatches ? "Create a separate event" : "Confirm event";
     const album = readAlbum()?.album;
     confirmEvent.disabled = !album || pending;
     $("folder-preview").hidden = !album;

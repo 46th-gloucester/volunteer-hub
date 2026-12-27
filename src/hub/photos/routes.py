@@ -2,7 +2,7 @@ import hashlib
 import re
 from collections.abc import Sequence
 from datetime import date as CalendarDate
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, HTTPException, Request
@@ -26,6 +26,7 @@ class NewAlbum(BaseModel):
     sections: list[str] = Field(min_length=1)
     year: int = Field(strict=True)
     date: CalendarDate | None = None
+    end_date: CalendarDate | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @field_validator("sections")
     @classmethod
@@ -55,6 +56,8 @@ class NewAlbum(BaseModel):
             raise ValueError("The album date and year must match")
         if self.date and self.date > today:
             raise ValueError("Choose a date that isn't in the future")
+        if self.end_date and (not self.date or self.end_date < self.date):
+            raise ValueError("Choose an end date on or after the start date")
         return self
 
 
@@ -101,11 +104,12 @@ def filename_prefix(stamp: CalendarDate | int, title: str) -> str:
 def event_destination(event: scoutworks.Event) -> drive.Album:
     day = event.startsAt.astimezone(LONDON).date()
     sections = ordered_sections({section.name for section in event.sections})
-    return drive.Album(day.year, sections, day, sanitise_folder_name(event.title))
+    end = event.endsAt.astimezone(LONDON).date() if event.endsAt else None
+    return drive.Album(day.year, sections, day, sanitise_folder_name(event.title), end)
 
 
 def manual_destination(album: NewAlbum):
-    destination = drive.Album(album.year, album.sections, album.date, album.name)
+    destination = drive.Album(album.year, album.sections, album.date, album.name, album.end_date)
     path = f"{album.year}/{destination.name}"
     key = "manual:" + hashlib.sha256(path.encode()).hexdigest()
     return destination, key
@@ -193,9 +197,18 @@ async def shared_album(link_id: str, request: Request):
         "album:" + key,
     )
     result = album.model_dump()
-    if folder and await drive.cached_folder_is_valid(request, folder["folder_id"]):
-        result["folder_url"] = drive.FOLDER_URL + folder["folder_id"]
+    if folder:
+        metadata = await drive.cached_folder(request, folder["folder_id"])
+        if metadata is not None:
+            result["folder_url"] = drive.FOLDER_URL + folder["folder_id"]
+            result.pop("end_date", None)
+            if end := drive.album_end(metadata.get("appProperties", {}), album.date):
+                result["end_date"] = end
     return result
+
+
+def nearby(day: CalendarDate, start: CalendarDate, end: CalendarDate | None) -> bool:
+    return (start - day).days <= 1 and (day - (end or start)).days <= 1
 
 
 async def event_choices(
@@ -214,9 +227,8 @@ async def event_choices(
     for key, event in published.items():
         if day:
             start = event.startsAt.astimezone(LONDON).date()
-            nearby = abs((start - day).days) <= 1
-            ongoing = event.endsAt and start <= day <= event.endsAt.astimezone(LONDON).date()
-            if event.startsAt > now or not (nearby or ongoing):
+            end = event.endsAt.astimezone(LONDON).date() if event.endsAt else None
+            if event.startsAt > now or not nearby(day, start, end):
                 continue
             choice = event.model_dump()
             choice["year"] = start.year
@@ -225,6 +237,7 @@ async def event_choices(
         choices[key] = choice
 
     saved = []
+    today = now.date()
     for year in years:
         folders = await drive.event_folders(request, root, year)
         for key, folder in folders.items():
@@ -241,18 +254,19 @@ async def event_choices(
             if date is None:
                 if day is not None:
                     continue
-            elif year_only or date > now.date() or (day and abs((date - day).days) > 1):
+            elif year_only or date > today or (day and not nearby(day, date, folder.end_date)):
                 continue
-            saved.append(
-                {
-                    "existing": folder.id,
-                    "folder_url": drive.FOLDER_URL + folder.id,
-                    "title": folder.title,
-                    "sections": folder.sections,
-                    "year": year,
-                    "startsAt": datetime.combine(date, datetime.min.time(), LONDON) if date else None,
-                }
-            )
+            choice = {
+                "existing": folder.id,
+                "folder_url": drive.FOLDER_URL + folder.id,
+                "title": folder.title,
+                "sections": folder.sections,
+                "year": year,
+                "startsAt": datetime.combine(date, time.min, LONDON) if date else None,
+            }
+            if folder.end_date:
+                choice["endsAt"] = datetime.combine(folder.end_date, time.max, LONDON)
+            saved.append(choice)
 
     return [*choices.values(), *saved]
 
