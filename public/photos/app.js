@@ -382,15 +382,13 @@ async function prepareBatch() {
       throw new Error(`Couldn't read ${entry.file.name}. Remove it before trying again.`, { cause });
     }
   });
-  const hashes = new Set();
-  const duplicates = [];
+  const unique = new Map();
   for (const entry of files) {
-    if (hashes.has(entry.sha256)) {
-      duplicates.push(entry);
-      continue;
+    const saved = unique.get(entry.sha256);
+    if (!saved || (saved.capture === null && entry.capture !== null)) {
+      entry.index = saved?.index ?? unique.size;
+      unique.set(entry.sha256, entry);
     }
-    entry.index = hashes.size;
-    hashes.add(entry.sha256);
   }
 
   const selected = picker.selected;
@@ -399,11 +397,12 @@ async function prepareBatch() {
     event_id: selected.id,
     existing: selected.existing,
     album: selected.album,
-    count: hashes.size,
+    count: unique.size,
   });
   picker.setFolder(result.folder_url);
   albumTicket = result.album;
-  for (const entry of duplicates) {
+  for (const entry of files) {
+    if (unique.get(entry.sha256) === entry) continue;
     entry.outcome = "duplicate";
     showStatus(entry, entry.outcome);
   }

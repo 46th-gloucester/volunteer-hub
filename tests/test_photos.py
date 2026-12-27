@@ -2007,6 +2007,24 @@ class PhotoTests(BrowserTestCase):
         self.assertEqual([r.post_data_json["album"] for r in starts], ["ticket", "second", "second"])
         self.assertEqual([r.headers.get("x-upload-access") for r in starts], ["access", "fresh", "fresh"])
 
+    def test_identical_photos_upload_the_copy_with_a_successful_date_check(self):
+        self.mock_successful_upload()
+        files = self.page.locator("#files")
+        for names in (("unreadable.png", "camp.png"), ("camp.png", "unreadable.png")):
+            with self.subTest(order=names):
+                self.open_photo_upload()
+                for name in names:
+                    if name == "unreadable.png":
+                        self.interrupt_photo_reads(2)
+                    files.set_input_files({**OTHER_PHOTO, "name": name})
+                    if name == names[0]:
+                        expect(self.upload).to_have_text("Upload 1 photo")
+                self.confirm_dates.check()
+                self.upload.click()
+                expect(self.photos_heading).to_have_text("1 photo uploaded")
+                expect(self.page.get_by_role("img", name="camp.png: uploaded")).to_be_visible()
+                expect(self.summary).to_have_text("1 duplicate skipped")
+
     def test_mixed_batch_counts_duplicates_and_links_to_the_selected_album(self):
         def start(route):
             if route.request.post_data_json["index"] == 0:
