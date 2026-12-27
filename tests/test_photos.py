@@ -297,7 +297,9 @@ class PhotoTests(BrowserTestCase):
         expect(date).to_have_value(album["date"])
         expect(self.page.get_by_label("End date")).to_have_value(album["end_date"])
         self.page.go_back()
-        expect(self.page.locator("#destination-details")).to_contain_text("23 \u2013 25 June 1996")
+        details = self.page.locator("#destination-details")
+        expect(details).to_be_visible()
+        expect(details).to_contain_text("23 \u2013 25 June 1996")
 
     def test_back_restores_a_shared_album_after_change(self):
         self.page.route("/api/album-links/" + ALBUM_ID, lambda r: r.fulfill(json=ALBUM))
