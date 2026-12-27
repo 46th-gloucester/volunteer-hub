@@ -1205,11 +1205,12 @@ class PhotoTests(BrowserTestCase):
     def test_transparent_png_upload_has_a_white_background(self):
         self.page.goto("/")
         pixel = self.page.evaluate("""async () => {
-          const { preparePhoto } = await import("/photos/image.js");
+          const { captureTimes, preparePhoto } = await import("/photos/image.js");
           const canvas = document.createElement("canvas");
           canvas.width = canvas.height = 1;
           const png = await new Promise(resolve => canvas.toBlob(resolve));
-          const jpeg = await preparePhoto(new File([png], "clear.png"));
+          const file = new File([png], "clear.png");
+          const jpeg = await preparePhoto(file, await captureTimes(file));
           const ctx = canvas.getContext("2d");
           ctx.drawImage(await createImageBitmap(jpeg), 0, 0);
           return [...ctx.getImageData(0, 0, 1, 1).data];

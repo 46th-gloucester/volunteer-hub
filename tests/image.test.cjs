@@ -40,14 +40,14 @@ test("previews draw a 512px JPEG at 80% quality", async (t) => {
 
 test("uploads draw a 4096px JPEG at 90% quality", async (t) => {
   const { bitmap, canvas, context } = mockImages(t);
-  await preparePhoto(photo);
+  await preparePhoto(photo, await captureTimes(photo));
   assert.deepEqual(canvas.encoding, { width: 4096, height: 2048, type: "image/jpeg", quality: 0.9 });
   assert.deepEqual(context.drawImage.mock.calls[0].arguments, [bitmap, 0, 0, 4096, 2048]);
 });
 
 test("failed encoding releases resources and never falls back to the original photo", async (t) => {
   const { bitmap, canvas } = mockImages(t, null);
-  await assert.rejects(preparePhoto(photo), /convert/);
+  await assert.rejects(preparePhoto(photo, await captureTimes(photo)), /convert/);
   assert.equal(bitmap.close.mock.callCount(), 1);
   assert.equal(canvas.width, 0);
   assert.equal(canvas.height, 0);
@@ -55,7 +55,7 @@ test("failed encoding releases resources and never falls back to the original ph
 
 test("uploads reject a browser fallback to PNG", async (t) => {
   mockImages(t, new Blob(["pixels"], { type: "image/png" }));
-  await assert.rejects(preparePhoto(photo), /convert/);
+  await assert.rejects(preparePhoto(photo, await captureTimes(photo)), /convert/);
 });
 
 test("capture dates use the camera day without an offset and London time with one", async () => {
@@ -93,11 +93,10 @@ test("only capture time and offset survive in the uploaded EXIF", async (t) => {
   assert.deepEqual(exif.OffsetTimeOriginal.value, ["+01:00"]);
 });
 
-test("unreadable metadata stops the upload", async (t) => {
-  mockImages(t);
+test("unreadable metadata reports the original read failure", async (t) => {
   const cause = new Error("Metadata read failed");
   t.mock.method(photo, "arrayBuffer", async () => { throw cause; });
-  await assert.rejects(preparePhoto(photo), { message: /convert/, cause });
+  await assert.rejects(captureTimes(photo), { message: /convert/, cause });
 });
 
 test("malformed capture dates and offsets do not copy private text", async (t) => {
@@ -110,7 +109,8 @@ test("malformed capture dates and offsets do not copy private text", async (t) =
   ]) {
     const bytes = Buffer.from(source);
     bytes.write("SECRET", bytes.indexOf(invalid));
-    const copy = await preparePhoto(new File([bytes], "camp.jpg"));
+    const file = new File([bytes], "camp.jpg");
+    const copy = await preparePhoto(file, await captureTimes(file));
     const output = Buffer.from(await copy.arrayBuffer());
     assert.ok(!output.includes("SECRET"));
     const { exif } = ExifReader.load(output, { expanded: true });
