@@ -1472,16 +1472,35 @@ class PhotoTests(BrowserTestCase):
 
     def test_failed_date_checks_require_reselecting_the_photo(self):
         self.open_photo_upload()
-        self.mock_successful_upload()
+        batches = []
+        self.page.on("request", lambda r: batches.append(r) if "/uploads/batch" in r.url else None)
         self.interrupt_photo_reads(2)
         files = self.page.locator("#files")
         files.set_input_files(OTHER_PHOTO)
         self.upload.click()
-        expect(self.feedback).to_contain_text("Couldn't check the date of other.png")
-        self.page.get_by_role("button", name="Start over").click()
+        expect(self.feedback).to_contain_text("Couldn't check the photo dates")
+        self.assertFalse(batches)
+        self.page.get_by_role("button", name="Clear").click()
         files.set_input_files(OTHER_PHOTO)
         expect(self.confirm_dates).to_be_visible()
         expect(self.upload).to_be_disabled()
+
+    def test_retry_is_available_until_only_unreadable_photos_remain(self):
+        self.mock_successful_upload()
+        self.page.route("/api/uploads/complete", lambda r: r.fulfill(json={"verified": False}), times=1)
+        self.page.route("/api/uploads/resume", lambda r: r.fulfill(json={"access": "fresh"}))
+        self.open_photo_upload()
+        self.interrupt_photo_reads(2)
+        files = self.page.locator("#files")
+        files.set_input_files(OTHER_PHOTO)
+        expect(self.upload).to_have_text("Upload 1 photo")
+        files.set_input_files(PHOTO)
+        self.upload.click()
+        expect(self.photos_heading).to_have_text("2 photos failed")
+        self.page.get_by_role("button", name="Retry").click()
+        expect(self.summary).to_have_text("1 uploaded")
+        expect(self.upload).to_be_hidden()
+        expect(self.page.get_by_role("button", name="Start over")).to_be_focused()
 
     def test_add_photos_waits_for_selection_and_keeps_files_when_changing_events(self):
         walk = {**EVENT, "id": "walk", "title": "Walk"}

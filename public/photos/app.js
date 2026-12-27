@@ -112,7 +112,8 @@ function updateControls() {
   $("dropzone").className = files.length ? "text-button" : "dropzone";
   $("files").disabled = !canChoose;
   $("dropzone").hidden = !canChoose;
-  $("upload").hidden = uploading || !config.uploads_enabled || complete;
+  const canUpload = files.some((entry) => !entry.outcome && (!albumTicket || entry.capture !== null));
+  $("upload").hidden = uploading || !config.uploads_enabled || !canUpload;
   const needsConfirmation = !confirmDates.parentElement.hidden && !confirmDates.checked;
   if (needsConfirmation && document.activeElement === $("upload")) confirmDates.focus();
   const unavailable = $("upload").hidden || signingOut || $("add-photos").hidden;
@@ -347,8 +348,9 @@ $("upload").onclick = async () => {
     lock?.then((sentinel) => sentinel?.release());
     updateControls();
     if (document.activeElement === document.body) {
-      const next = $("upload").hidden ? $("files") : $("upload");
-      next.focus();
+      if (!$("upload").hidden) $("upload").focus();
+      else if ($("files").disabled) $("clear").focus();
+      else $("files").focus();
     }
   }
 };
@@ -369,6 +371,9 @@ function showStatus(entry, state, description = state) {
 }
 
 async function prepareBatch() {
+  if (files.every((entry) => entry.capture === null)) {
+    throw new Error("Couldn't check the photo dates. Clear the selection and try again.");
+  }
   await uploadQueue(files, async (entry) => {
     try {
       entry.sha256 ??= await photoHash(entry.file);
