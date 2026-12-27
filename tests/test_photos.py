@@ -1437,16 +1437,22 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.locator("#date-warning")).to_be_empty()
         expect(self.upload).to_have_text("Upload 1 photo")
 
+    def interrupt_photo_reads(self, count):
+        self.page.evaluate(
+            """count => {
+              const read = Blob.prototype.arrayBuffer;
+              Blob.prototype.arrayBuffer = async function () {
+                if (--count === 0) Blob.prototype.arrayBuffer = read;
+                throw new DOMException("Read interrupted", "NotReadableError");
+              };
+            }""",
+            count,
+        )
+
     def test_recovered_photo_date_warns_before_upload(self):
         self.mock_successful_upload()
         self.open_photo_upload()
-        self.page.evaluate("""() => {
-          const read = Blob.prototype.arrayBuffer;
-          Blob.prototype.arrayBuffer = async function () {
-            Blob.prototype.arrayBuffer = read;
-            throw new DOMException("Read interrupted", "NotReadableError");
-          };
-        }""")
+        self.interrupt_photo_reads(1)
         self.page.locator("#files").set_input_files([OTHER_PHOTO, {**PHOTO, "name": "bad.webp"}])
         warning = self.page.locator("#date-warning")
         expect(warning).to_contain_text("1 photo was taken")
@@ -1462,6 +1468,19 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("Add more").set_input_files(OTHER_PHOTO)
         expect(warning).to_be_visible()
         expect(self.confirm_dates).not_to_be_checked()
+        expect(self.upload).to_be_disabled()
+
+    def test_failed_date_checks_require_reselecting_the_photo(self):
+        self.open_photo_upload()
+        self.mock_successful_upload()
+        self.interrupt_photo_reads(2)
+        files = self.page.locator("#files")
+        files.set_input_files(OTHER_PHOTO)
+        self.upload.click()
+        expect(self.feedback).to_contain_text("Couldn't check the date of other.png")
+        self.page.get_by_role("button", name="Start over").click()
+        files.set_input_files(OTHER_PHOTO)
+        expect(self.confirm_dates).to_be_visible()
         expect(self.upload).to_be_disabled()
 
     def test_add_photos_waits_for_selection_and_keeps_files_when_changing_events(self):
