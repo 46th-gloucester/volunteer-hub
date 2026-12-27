@@ -606,6 +606,10 @@ export function createPicker(config, onChange) {
     matchStatus.textContent = "Select an existing event";
   }
 
+  function canShare(destination) {
+    return selected === destination && !share.hidden;
+  }
+
   share.onclick = async () => {
     if (share.ariaDisabled === "true") return;
     const destination = selected;
@@ -618,11 +622,11 @@ export function createPicker(config, onChange) {
       const params = album
         ? { album: (await api("/api/album-links", album)).id }
         : id ? { event: id, year } : { existing, year };
-      if (selected !== destination) return;
+      if (!canShare(destination)) return;
       url.search = new URLSearchParams(params);
       await shareLink(url.href, destination);
     } catch (error) {
-      if (selected === destination) {
+      if (canShare(destination)) {
         linkStatus.role = "alert";
         linkStatus.textContent = error.message;
       }
@@ -640,12 +644,12 @@ export function createPicker(config, onChange) {
         if (error.name === "AbortError") return;
       }
     }
-    if (selected !== destination) return;
+    if (!canShare(destination)) return;
     try {
       await navigator.clipboard.writeText(url);
-      if (selected === destination) linkStatus.textContent = "Link copied";
+      if (canShare(destination)) linkStatus.textContent = "Link copied";
     } catch {
-      if (selected === destination) window.prompt("Copy this upload link", url);
+      if (canShare(destination)) window.prompt("Copy this upload link", url);
     }
   }
 
@@ -658,7 +662,9 @@ export function createPicker(config, onChange) {
     open,
     invalidateAlbums(status) {
       rejectedView = history.state?.view;
-      if (selected.existing || status === 404) {
+      if (selected.existing || (selected.id && status === 404)) {
+        share.hidden = true;
+        linkStatus.textContent = "";
         if (matchesDestination(lastChoice, selected)) lastChoice = undefined;
         if (matchesDestination(linkedChoice, selected)) linkedChoice = undefined;
       }

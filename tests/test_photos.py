@@ -1667,11 +1667,20 @@ class PhotoTests(BrowserTestCase):
         self.page.route(
             "**/api/uploads/batch*", lambda r: r.fulfill(status=status, json={"detail": "Album unavailable"})
         )
+        self.page.add_init_script("""
+            navigator.share = undefined;
+            navigator.clipboard.writeText = async () => {};
+        """)
         self.page.goto("/photos/")
         self.page.get_by_role("button", name=destination["title"]).click()
+        share = self.page.get_by_role("button", name="Share", exact=True)
+        share.click()
+        expect(self.page.locator("#link-status")).to_have_text("Link copied")
         self.page.locator("#files").set_input_files(PHOTO)
         self.upload.click()
         expect(self.feedback).to_have_text("Album unavailable")
+        expect(share).to_be_hidden()
+        expect(self.page.locator("#link-status")).to_be_empty()
         self.page.get_by_label("Enlarge walk.png").click()
         self.page.go_back()
         expect(self.page.get_by_role("dialog")).to_be_hidden()
@@ -1684,6 +1693,7 @@ class PhotoTests(BrowserTestCase):
         self.page.go_forward()
         expect(camp).to_be_visible()
         camp.click()
+        expect(share).to_be_visible()
         expect(self.upload).to_have_text("Upload 1 photo")
         change.click()
         expect(camp).to_be_visible()
