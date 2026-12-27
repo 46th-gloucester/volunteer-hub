@@ -260,6 +260,7 @@ class AlbumFolderTests(IndexTestCase):
         winter = drive.Album(2026, ["Cubs", "Scouts"], date(2026, 12, 30), "Camp", date(2027, 1, 2))
         for key, camp, name in [
             ("live:camp", dated, "2026-07-01 Camp (Cubs and Scouts)"),
+            ("manual:day", dated._replace(end_date=dated.day), "2026-07-01 Camp (Cubs and Scouts)"),
             ("manual:winter", winter, "2026-12-30 Camp (Cubs and Scouts)"),
             ("manual:camp", self.camp, "Camp (Cubs)"),
         ]:
