@@ -1268,6 +1268,10 @@ class PhotoTests(BrowserTestCase):
         expect(warning).to_contain_text("2 photos were taken outside the event dates.")
         capture_date = self.page.get_by_title("2024:07:04.jpg").get_by_text("4 Jul 2024", exact=True)
         expect(capture_date).to_be_visible()
+        expect(self.page.get_by_text("Date unknown", exact=True)).to_have_count(1)
+        expect(self.page.get_by_label("Remove walk.png")).to_have_accessible_description(
+            "Capture date unknown"
+        )
         expect(self.upload).to_have_text("Upload 5 photos")
         expect(self.upload).to_be_disabled()
         self.confirm_dates.check()
@@ -1293,6 +1297,25 @@ class PhotoTests(BrowserTestCase):
         expect(remove.first).to_have_accessible_name("Remove 2024:07:02.jpg")
         expect(self.upload).to_have_text("Upload 4 photos")
         expect(self.upload).to_be_enabled()
+
+    def test_photo_without_a_date_can_be_previewed_and_uploaded(self):
+        self.open_photo_upload()
+        self.page.locator("#files").set_input_files(PHOTO)
+        unknown = self.page.get_by_text("Date unknown", exact=True)
+        expect(unknown).to_be_visible()
+        expect(self.page.get_by_label("Enlarge walk.png")).to_be_visible()
+        unknown.click(force=True)
+        expect(self.page.get_by_role("dialog")).to_be_visible()
+        self.page.go_back()
+
+        def transfer(route):
+            expect(unknown).to_be_hidden()
+            route.fallback()
+
+        self.mock_successful_upload()
+        self.page.route("/drive", transfer)
+        self.upload.click()
+        expect(self.photos_heading).to_have_text("1 photo uploaded")
 
     def test_only_new_mismatches_need_fresh_confirmation(self):
         self.config["extensions"] = [".jpg", ".png"]

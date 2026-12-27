@@ -72,9 +72,16 @@ function updateDateWarnings(checking) {
     const mismatch = reviewing && picker.outsideEvent(entry.capture?.day);
     entry.row.classList.toggle("date-mismatch", mismatch);
     entry.remove.hidden = uploading || !!albumTicket;
-    const date = mismatch ? new Date(entry.capture.day) : null;
-    entry.row.querySelector(".capture-date").textContent = date ? shortDate.format(date).replace("Sept", "Sep") : "";
-    entry.remove.ariaDescription = date ? `Taken on ${fullDate.format(date)}, outside the event dates` : null;
+    const overlay = entry.row.querySelector(".capture-date");
+    if (mismatch) {
+      const date = new Date(entry.capture.day);
+      overlay.textContent = shortDate.format(date).replace("Sept", "Sep");
+      entry.remove.ariaDescription = `Taken on ${fullDate.format(date)}, outside the event dates`;
+    } else {
+      const unknown = reviewing && entry.capture && !entry.capture.day;
+      overlay.textContent = unknown ? "Date unknown" : "";
+      entry.remove.ariaDescription = unknown ? "Capture date unknown" : null;
+    }
     if (reviewing) (mismatch ? flagged : remaining).push(entry.row);
   }
   for (const [index, row] of [...flagged, ...remaining].entries()) {

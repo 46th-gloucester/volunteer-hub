@@ -743,9 +743,9 @@ label.text-button {
 }
 .capture-date {
   align-self: end;
-  margin: 28px 4px 4px;
-  padding: 0.85em 0 3px;
-  border-radius: 0 0 4px 4px;
+  margin-top: 28px;
+  padding: 0.85em 0 7px;
+  border-radius: 0 0 8px 8px;
   background: linear-gradient(transparent, #000a 0.85em, #000c);
   color: white;
   font-size: 0.75rem;
@@ -758,9 +758,14 @@ label.text-button {
 .preview:focus-visible + .capture-date {
   transform: translateY(-5px);
 }
-.date-mismatch > .thumb {
+.file-row:has(.capture-date:not(:empty)) > .thumb {
   place-items: start;
   padding: 8px;
+}
+.date-mismatch .capture-date {
+  margin: 28px 4px 4px;
+  padding-bottom: 3px;
+  border-radius: 0 0 4px 4px;
 }
 .date-mismatch::after {
   content: "";
