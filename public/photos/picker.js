@@ -542,8 +542,6 @@ export function createPicker(config, onChange) {
 
   function updateDraft() {
     const pending = lookup && !lookup.matches;
-    const hasMatches = !panel.hidden && matchingEvents.childElementCount > 0;
-    confirmEvent.textContent = hasMatches ? "Create a separate event" : "Confirm event";
     const album = readAlbum()?.album;
     confirmEvent.disabled = !album || pending;
     $("folder-preview").hidden = !album;
