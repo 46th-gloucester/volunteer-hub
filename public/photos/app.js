@@ -372,7 +372,7 @@ function showStatus(entry, state, description = state) {
 
 async function prepareBatch() {
   if (files.every((entry) => entry.capture === null)) {
-    throw new Error("Couldn't check the photo dates. Clear the selection and try again.");
+    throw new Error("Couldn't check the photo dates. Try selecting the photos again or exporting them as JPEGs.");
   }
   await uploadQueue(files, async (entry) => {
     try {
