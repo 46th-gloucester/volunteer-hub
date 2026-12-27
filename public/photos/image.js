@@ -68,7 +68,6 @@ function addCaptureTimes(jpeg, times) {
 
 export async function preparePhoto(file, capture) {
   const jpeg = await resizeJpeg(file, 4096, 0.9);
-  if (capture?.error) throw capture.error;
   return addCaptureTimes(jpeg, (capture ?? await captureTimes(file)).times);
 }
 

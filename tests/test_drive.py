@@ -52,17 +52,17 @@ class DriveRequestTests(unittest.IsolatedAsyncioTestCase):
 
 class FolderSearchTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
+        self.props = {"album": "manual:walk", "sections": '["Cubs"]', "date": "2024-07-01"}
         self.album = {
             "id": "album",
-            "parents": ["cubs"],
-            "name": "2024-07-01 Walk",
-            "appProperties": {"album": "manual:walk"},
+            "parents": ["year"],
+            "name": "2024-07-01 Walk (Cubs)",
+            "appProperties": self.props,
         }
 
     async def find_albums(self, *pages):
         year = {"files": [{"id": "year"}]}
-        sections = {"files": [{"id": "cubs", "name": "Cubs"}]}
-        with patch.object(drive, "request_json", side_effect=[year, sections, *pages]):
+        with patch.object(drive, "request_json", side_effect=[year, *pages]):
             return await drive.event_folders(None, ROOT, 2024)
 
     async def test_folder_search_follows_empty_pages(self):
@@ -99,7 +99,7 @@ class FolderSearchTests(unittest.IsolatedAsyncioTestCase):
                 await drive.find_folder(None, "test")
             self.assertEqual(error.exception.status_code, 503)
 
-    async def test_album_search_scopes_each_page_to_the_archive_and_sections(self):
+    async def test_album_search_scopes_each_page_to_the_archive_and_year(self):
         def respond(request, path):
             params = parse_qs(urlsplit(path).query)
             query = params["q"][0]
@@ -107,17 +107,9 @@ class FolderSearchTests(unittest.IsolatedAsyncioTestCase):
             if f"'{ROOT}' in parents" in query:
                 self.assertIn("name='2024'", query)
                 return {"files": [{"id": "year"}]}
-            if "'year' in parents" in query:
-                if not token:
-                    return {
-                        "files": [{"id": "scouts", "name": "Scouts"}],
-                        "nextPageToken": "more-sections",
-                    }
-                self.assertEqual(token, ["more-sections"])
-                return {"files": [{"id": "cubs", "name": "Cubs"}]}
-
-            self.assertIn("('scouts' in parents or 'cubs' in parents)", query)
-            self.assertIn("appProperties", params["fields"][0])
+            self.assertIn("'year' in parents", query)
+            for field in ("id", "name", "parents", "appProperties"):
+                self.assertIn(field, params["fields"][0])
             self.assertIn("key='hubRoot'", query)
             self.assertIn(f"value='{ROOT}'", query)
             if not token:
@@ -127,15 +119,39 @@ class FolderSearchTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.object(drive, "request_json", side_effect=respond):
             found = await drive.event_folders(None, ROOT, 2024)
-        self.assertEqual(found, {"manual:walk": drive.EventFolder("album", "Cubs", date(2024, 7, 1), "Walk")})
+        self.assertEqual(
+            found, {"manual:walk": drive.EventFolder("album", ["Cubs"], date(2024, 7, 1), "Walk")}
+        )
 
     async def test_album_search_ignores_moved_unrecognised_and_wrong_year_folders(self):
         folders = [
             {**self.album, "parents": ["outside"]},
-            {**self.album, "appProperties": {"album": "unknown:walk"}},
-            {**self.album, "name": "2023-07-01 Walk"},
+            {**self.album, "appProperties": {**self.props, "album": "unknown:walk"}},
+            {**self.album, "appProperties": {**self.props, "date": "2023-07-01"}},
+            {**self.album, "appProperties": {**self.props, "sections": "Cubs"}},
+            {**self.album, "appProperties": {**self.props, "date": "2024-02-30"}},
         ]
         self.assertEqual(await self.find_albums({"files": folders}), {})
+
+    async def test_invalid_end_dates_leave_the_album_available(self):
+        for end in ("2024-02-30", "2024-06-30"):
+            with self.subTest(end=end):
+                self.props["endDate"] = end
+                found = await self.find_albums({"files": [self.album]})
+                self.assertEqual(
+                    found["manual:walk"], drive.EventFolder("album", ["Cubs"], date(2024, 7, 1), "Walk")
+                )
+
+    async def test_renamed_album_keeps_its_date_and_historical_sections(self):
+        self.album["name"] = "Walk (evening)"
+        self.props["sections"] = '["Ventures","Rovers and Rangers"]'
+        found = await self.find_albums({"files": [self.album]})
+        self.assertEqual(
+            found["manual:walk"],
+            drive.EventFolder(
+                "album", ["Ventures", "Rovers and Rangers"], date(2024, 7, 1), "Walk (evening)"
+            ),
+        )
 
     async def test_album_key_must_identify_one_folder_across_pages(self):
         first = {"files": [self.album], "nextPageToken": "next"}
@@ -143,14 +159,25 @@ class FolderSearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(found["manual:walk"].id, "album")
 
         other = {**self.album, "id": "second"}
-        with self.assertRaises(HTTPException) as error:
-            await self.find_albums(first, {"files": [other]})
-        self.assertEqual(error.exception.status_code, 409)
+        malformed = {**other, "appProperties": {**self.props, "sections": "Cubs"}}
+        bad_date = {**other, "appProperties": {**self.props, "date": "2024-02-30"}}
+        for before, after in [
+            (self.album, other),
+            (self.album, malformed),
+            (malformed, self.album),
+            (self.album, bad_date),
+        ]:
+            with self.subTest(before=before, after=after):
+                with self.assertRaises(HTTPException) as error:
+                    await self.find_albums({"files": [before], "nextPageToken": "next"}, {"files": [after]})
+                self.assertEqual(error.exception.status_code, 409)
 
 
 class AlbumFolderTests(IndexTestCase):
+    camp = drive.Album(2026, ["Cubs"], None, "Camp")
+
     async def test_folder_with_an_ancestor_outside_the_archive_is_rejected(self):
-        parents = [{"parents": ["section"]}, {"parents": ["other-drive"]}, {"parents": []}]
+        parents = [{"parents": ["year"]}, {"parents": ["other-drive"]}, {"parents": []}]
         with (
             patch.object(drive, "request_json", side_effect=parents),
             self.assertRaises(HTTPException) as error,
@@ -165,7 +192,7 @@ class AlbumFolderTests(IndexTestCase):
             patch.object(drive, "request_json") as remote,
         ):
             result = await drive.get_or_create_album(
-                self.request, ["2026", "Cubs", "2026-07-01 New title"], "live:stable-id"
+                self.request, drive.Album(2026, ["Cubs"], date(2026, 7, 1), "New title"), "live:stable-id"
             )
             self.assertEqual(result, "existing")
             self.assertIn("live:stable-id", find.call_args.args[1])
@@ -179,7 +206,7 @@ class AlbumFolderTests(IndexTestCase):
             patch.object(drive, "find_folder", return_value="current"),
             patch.object(drive, "request_json", side_effect=[{"trashed": True}, {"parents": [ROOT]}]),
         ):
-            folder = await drive.get_or_create_album(self.request, ["Camp"], "live:camp")
+            folder = await drive.get_or_create_album(self.request, self.camp, "live:camp")
         self.assertEqual(folder, "current")
         self.assertEqual(await idx.find_folder(self.request, ROOT, slot), "current")
         winner = await idx.reserve_folder(self.request, ROOT, slot, "other", previous="stale")
@@ -187,60 +214,104 @@ class AlbumFolderTests(IndexTestCase):
 
     async def test_only_a_creation_conflict_reuses_the_reserved_folder(self):
         self.enterContext(patch.object(drive.google, "access_token", return_value="test"))
-        self.enterContext(patch.object(drive, "find_folder", return_value=None))
+        self.enterContext(patch.object(drive, "find_folder", side_effect=[None, "year", None, "year"]))
         new_id = self.enterContext(patch.object(drive, "new_id", return_value="folder"))
         remote = self.enterContext(patch.object(drive.http, "request"))
         remote.return_value = drive.http.HttpResponse(404, b"")
         with self.assertRaises(HTTPException) as error:
-            await drive.get_or_create_album(self.request, ["Camp"], "live:camp")
+            await drive.get_or_create_album(self.request, self.camp, "live:camp")
         self.assertEqual(error.exception.status_code, 502)
         remote.side_effect = [
             drive.http.HttpResponse(404, b""),
             drive.http.HttpResponse(409, b""),
             drive.http.HttpResponse(200, b'{"parents":["test-folder"]}'),
         ]
-        folder = await drive.get_or_create_album(self.request, ["Camp"], "live:camp")
+        folder = await drive.get_or_create_album(self.request, self.camp, "live:camp")
         self.assertEqual(folder, "folder")
         new_id.assert_awaited_once()
 
-    async def test_renamed_or_moved_section_is_rejected_after_creation_conflict(self):
-        for name, parent in [("Scouts", "year"), ("Cubs", "other-year")]:
+    async def test_renamed_or_moved_year_is_rejected_after_creation_conflict(self):
+        for name, parent in [("2025", ROOT), ("2026", "other-root")]:
             with (
                 self.subTest(name=name, parent=parent),
                 patch.object(drive, "request_json", side_effect=HTTPException(409, "Conflict")),
                 patch.object(drive, "verify_folder", return_value={"name": name, "parents": [parent]}),
             ):
                 with self.assertRaises(HTTPException) as error:
-                    await drive.create_folder(self.request, "section", "year", "Cubs")
+                    await drive.create_folder(self.request, "year", ROOT, "2026")
                 self.assertEqual(error.exception.status_code, 409)
 
-    async def test_album_uses_reserved_section_after_creation_conflict(self):
-        await idx.reserve_folder(self.request, ROOT, "path:year/Cubs", "section")
-        section = {"name": "Cubs", "parents": ["year"]}
+    async def test_oversized_section_metadata_is_rejected_before_creating_folders(self):
+        album = drive.Album(2026, ["\u00e9" * 57], None, "Camp")
         with (
-            patch.object(drive, "find_folder", side_effect=[None, "year", None]),
+            patch.object(drive, "find_folder", return_value=None),
+            patch.object(drive, "new_id") as new_id,
+            self.assertRaises(HTTPException) as error,
+        ):
+            await drive.get_or_create_album(self.request, album, "live:camp")
+        self.assertEqual(error.exception.status_code, 422)
+        new_id.assert_not_awaited()
+
+    async def test_album_round_trips_through_drive(self):
+        def find_folder(request, query):
+            return "year" if "name='2026'" in query else None
+
+        dated = drive.Album(2026, ["Cubs", "Scouts"], date(2026, 7, 1), "Camp")
+        winter = drive.Album(2026, ["Cubs", "Scouts"], date(2026, 12, 30), "Camp", date(2027, 1, 2))
+        for key, camp, name in [
+            ("live:camp", dated, "2026-07-01 Camp (Cubs and Scouts)"),
+            ("manual:day", dated._replace(end_date=dated.day), "2026-07-01 Camp (Cubs and Scouts)"),
+            ("manual:winter", winter, "2026-12-30 Camp (Cubs and Scouts)"),
+            ("manual:camp", self.camp, "Camp (Cubs)"),
+        ]:
+            with (
+                self.subTest(key=key),
+                patch.object(drive, "find_folder", side_effect=find_folder),
+                patch.object(drive, "new_id", return_value="album"),
+                patch.object(drive, "verify_folder"),
+                patch.object(drive, "request_json") as remote,
+            ):
+                await drive.get_or_create_album(self.request, camp, key)
+                (creation,) = remote.await_args_list
+                folder = creation.args[3]
+                self.assertEqual(folder["parents"], ["year"])
+                self.assertEqual(folder["name"], name)
+                remote.return_value = {"files": [folder]}
+                found = await drive.event_folders(self.request, ROOT, 2026)
+                self.assertEqual(
+                    found[key], drive.EventFolder("album", camp.sections, camp.day, "Camp", camp.end_date)
+                )
+
+    async def test_album_uses_reserved_year_after_creation_conflict(self):
+        await idx.reserve_folder(self.request, ROOT, f"path:{ROOT}/2026", "year")
+        year = {"name": "2026", "parents": [ROOT]}
+        with (
+            patch.object(drive, "find_folder", side_effect=[None, None]),
             patch.object(drive, "new_id", return_value="album"),
-            patch.object(drive, "verify_folder", side_effect=[section, {}]),
+            patch.object(drive, "verify_folder", side_effect=[year, {}]),
             patch.object(
                 drive, "request_json", side_effect=[HTTPException(409, "Conflict"), {"id": "album"}]
             ) as remote,
         ):
-            folder = await drive.get_or_create_album(self.request, ["2026", "Cubs", "Camp"], "live:camp")
+            folder = await drive.get_or_create_album(self.request, self.camp, "live:camp")
         self.assertEqual(folder, "album")
         album = remote.await_args_list[-1].args[3]
-        self.assertEqual(album["parents"], ["section"])
-        self.assertEqual(album.get("appProperties"), {"hubRoot": ROOT, "album": "live:camp"})
+        self.assertEqual(album["parents"], ["year"])
+        self.assertEqual(album["name"], "Camp (Cubs)")
+        self.assertEqual(
+            album.get("appProperties"), {"hubRoot": ROOT, "album": "live:camp", "sections": '["Cubs"]'}
+        )
 
     async def test_cached_album_is_checked_again_before_reuse(self):
         await idx.reserve_folder(self.request, ROOT, "album:live:camp", "folder")
-        parents = [{"parents": ["section"]}, {"parents": ["year"]}, {"parents": [ROOT]}]
+        parents = [{"parents": ["year"]}, {"parents": [ROOT]}]
         with patch.object(drive, "request_json", side_effect=parents):
-            self.assertEqual(await drive.get_or_create_album(self.request, ["Camp"], "live:camp"), "folder")
+            self.assertEqual(await drive.get_or_create_album(self.request, self.camp, "live:camp"), "folder")
 
         with (
             patch.object(drive, "request_json", return_value={"parents": [ROOT], "trashed": True}),
             patch.object(drive, "find_folder", return_value="folder"),
             self.assertRaises(HTTPException) as error,
         ):
-            await drive.get_or_create_album(self.request, ["Camp"], "live:camp")
+            await drive.get_or_create_album(self.request, self.camp, "live:camp")
         self.assertEqual(error.exception.status_code, 409)
