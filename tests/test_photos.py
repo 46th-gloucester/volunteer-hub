@@ -1266,7 +1266,7 @@ class PhotoTests(BrowserTestCase):
         photos = [dated_photo(day) for day in ("2024:06:30", "2024:07:02", "2024:07:03", "2024:07:04")]
         self.page.locator("#files").set_input_files([*photos, PHOTO])
         expect(warning).to_contain_text("2 photos were taken outside the event dates.")
-        capture_date = self.page.get_by_title("2024:07:04.jpg").get_by_text("4 Jul 2024")
+        capture_date = self.page.get_by_title("2024:07:04.jpg").get_by_text("4 Jul 2024", exact=True)
         expect(capture_date).to_be_visible()
         expect(self.upload).to_have_text("Upload 5 photos")
         expect(self.upload).to_be_disabled()
