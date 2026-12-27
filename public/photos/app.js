@@ -252,7 +252,10 @@ function checkDates() {
 async function checkDate(entry) {
   try {
     const tools = await loadImageTools();
-    entry.capture = await tools.captureTimes(entry.file).catch(() => tools.captureTimes(entry.file));
+    const read = async () => {
+      if (checkingDates.has(entry)) return tools.captureTimes(entry.file);
+    };
+    entry.capture = await read().catch(read);
   } catch {
     entry.capture = null;
   }
