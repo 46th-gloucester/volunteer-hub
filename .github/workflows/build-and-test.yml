@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "37 5 * * *"
 
 permissions:
   contents: read
@@ -13,7 +15,31 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  check-deployment:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-slim
+    permissions:
+      contents: read
+      deployments: read
+    outputs:
+      missing: ${{ steps.check.outputs.missing }}
+    steps:
+      # Auto-merges enabled with GITHUB_TOKEN can skip the push workflow.
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          author=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq .author.login)
+          if [ "$author" = 'dependabot[bot]' ]; then
+            count=$(gh api "repos/$GITHUB_REPOSITORY/deployments?environment=production&sha=$GITHUB_SHA&per_page=1" --jq length)
+            if [ "$count" = 0 ]; then
+              echo "missing=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
   test:
+    needs: check-deployment
+    if: "!cancelled() && (github.event_name != 'schedule' || needs.check-deployment.outputs.missing == 'true')"
     name: Verify
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -43,7 +69,10 @@ jobs:
   deploy:
     name: Deploy to Cloudflare
     needs: test
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    if: >-
+      !cancelled() && needs.test.result == 'success' &&
+      (github.event_name == 'push' || github.event_name == 'schedule') &&
+      github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     environment: production
     concurrency: cloudflare-production
     runs-on: ubuntu-latest
