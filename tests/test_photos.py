@@ -436,7 +436,10 @@ class PhotoTests(BrowserTestCase):
         camp = {**SAVED, "endsAt": "2024-07-02T23:59:59+01:00"}
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [camp]}))
         self.page.goto("/photos/")
-        self.page.get_by_role("combobox", name="Month").select_option("07")
+        month = self.page.get_by_role("combobox", name="Month")
+        month.select_option("08")
+        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        month.select_option("07")
         self.page.get_by_role("button", name="Walk").click()
         expect(self.page.locator("#destination-details")).to_contain_text("1 June \u2013 2 July 2024")
 
@@ -812,6 +815,7 @@ class PhotoTests(BrowserTestCase):
         start.blur()
         expect(end).to_have_attribute("aria-invalid", "true")
         end.fill("2024-07-23")
+        expect(self.page.get_by_label("Folder name")).to_have_text("2024-07-21 Camp (Cubs)")
         confirm.click()
         self.page.reload()
         expect(self.page.locator("#destination-details")).to_contain_text("21 \u2013 23 July 2024")
@@ -824,7 +828,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Add end date").click()
         expect(end).to_be_empty()
 
-    def test_clearing_the_end_date_allows_confirmation(self):
+    def open_invalid_date_range(self):
         self.open_new_event()
         self.page.get_by_label("Event name", exact=True).fill("Walk")
         self.page.get_by_label("Cubs", exact=True).check()
@@ -832,20 +836,19 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Add end date").click()
         end = self.page.get_by_label("End date")
         end.fill("2024-07-17")
+        return end
+
+    def test_clearing_the_end_date_allows_confirmation(self):
+        end = self.open_invalid_date_range()
         confirm = self.page.get_by_role("button", name="Confirm event")
+        end.press("Delete")
         expect(confirm).to_be_disabled()
-        for key in ("Delete", "ArrowRight", "Delete", "ArrowRight", "Delete"):
+        for key in ("ArrowRight", "Delete", "ArrowRight", "Delete"):
             end.press(key)
         expect(confirm).to_be_enabled()
 
     def test_removing_an_invalid_end_date_restores_the_single_day_event(self):
-        self.open_new_event()
-        self.page.get_by_label("Event name", exact=True).fill("Walk")
-        self.page.get_by_label("Cubs", exact=True).check()
-        self.page.get_by_label("Event date", exact=True).fill("2024-07-18")
-        self.page.get_by_role("button", name="Add end date").click()
-        end = self.page.get_by_label("End date")
-        end.fill("2024-07-17")
+        end = self.open_invalid_date_range()
         error = self.page.locator("#album-error")
         expect(self.page.get_by_role("button", name="Confirm event")).to_be_disabled()
         expect(error).to_be_empty()
