@@ -730,8 +730,8 @@ label.text-button {
   box-shadow: inset 0 0 0 1px white;
   pointer-events: none;
 }
-.date-mismatch .preview:focus-visible {
-  outline-offset: -7px;
+.date-mismatch .preview {
+  --focus-offset: -7px;
 }
 .photo-status[data-state="uploaded"] {
   background: #176b48;
@@ -760,12 +760,18 @@ label.text-button {
   background: transparent;
 }
 .preview {
+  --focus-offset: -3px;
   display: block;
   width: 100%;
+  border-radius: 8px;
   cursor: zoom-in;
 }
 .preview:focus-visible {
-  outline-offset: -3px;
+  outline-offset: var(--focus-offset);
+}
+.preview:focus-visible .thumb {
+  outline: 2px solid white;
+  outline-offset: calc(var(--focus-offset) - 2px);
 }
 #photo-viewer {
   max-width: 96vw;
