@@ -40,14 +40,14 @@ test("previews draw a 512px JPEG at 80% quality", async (t) => {
 
 test("uploads draw a 4096px JPEG at 90% quality", async (t) => {
   const { bitmap, canvas, context } = mockImages(t);
-  await preparePhoto(photo, await captureTimes(photo));
+  assert.equal(await preparePhoto(photo, { times: [] }), jpeg);
   assert.deepEqual(canvas.encoding, { width: 4096, height: 2048, type: "image/jpeg", quality: 0.9 });
   assert.deepEqual(context.drawImage.mock.calls[0].arguments, [bitmap, 0, 0, 4096, 2048]);
 });
 
 test("failed encoding releases resources and never falls back to the original photo", async (t) => {
   const { bitmap, canvas } = mockImages(t, null);
-  await assert.rejects(preparePhoto(photo, await captureTimes(photo)), /convert/);
+  await assert.rejects(preparePhoto(photo, { times: [] }), /convert/);
   assert.equal(bitmap.close.mock.callCount(), 1);
   assert.equal(canvas.width, 0);
   assert.equal(canvas.height, 0);
@@ -55,7 +55,7 @@ test("failed encoding releases resources and never falls back to the original ph
 
 test("uploads reject a browser fallback to PNG", async (t) => {
   mockImages(t, new Blob(["pixels"], { type: "image/png" }));
-  await assert.rejects(preparePhoto(photo, await captureTimes(photo)), /convert/);
+  await assert.rejects(preparePhoto(photo, { times: [] }), /convert/);
 });
 
 test("capture dates use the camera day without an offset and London time with one", async () => {
