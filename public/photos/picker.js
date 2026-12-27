@@ -124,7 +124,7 @@ export function createPicker(config, onChange) {
     albumName.value = typeof draft?.name === "string" ? draft.name : "";
     albumDate.value = draft?.date || "";
     albumEnd.value = draft?.end_date || "";
-    showEndDate(Boolean(albumEnd.value));
+    showEndDate(Boolean(albumEnd.value) && albumEnd.value !== albumDate.value);
     albumEnd.min = albumDate.value;
     albumYear.value = draft?.year ?? eventYear.max;
     yearOnly.checked = draft?.yearOnly === true || draft?.date === null;
@@ -190,12 +190,15 @@ export function createPicker(config, onChange) {
 
   let startTimer;
   let startsAt;
+  let firstDay, lastDay;
   function selectDestination(choice) {
     selected = choice;
     rejectedView = undefined;
     share.hidden = !(choice?.id || (config.uploads_enabled && choice?.album));
     linkStatus.textContent = "";
     startsAt = Date.parse(choice?.startsAt);
+    firstDay = choice?.startsAt ? londonDate.format(startsAt) : choice?.album?.date;
+    lastDay = choice?.endsAt ? londonDate.format(new Date(choice.endsAt)) : choice?.album?.end_date;
     clearTimeout(startTimer);
     function updateStart() {
       const remaining = startsAt - Date.now();
@@ -502,7 +505,7 @@ export function createPicker(config, onChange) {
     if (date === null && !albumYear.value) return null;
     const year = date ? Number(date.slice(0, 4)) : Number(albumYear.value);
     const album = { name, sections, year, date };
-    if (date && albumEnd.value) album.end_date = albumEnd.value;
+    if (date) album.end_date = albumEnd.value || date;
     return { album, title: name };
   }
 
@@ -655,6 +658,11 @@ export function createPicker(config, onChange) {
       if (selected.folder_url === url) return;
       selected.folder_url = url;
       clearAlbumCache();
+    },
+    outsideEvent(day) {
+      if (!day || !selected) return false;
+      if (!firstDay) return Number(day.slice(0, 4)) !== (selected.album ?? selected).year;
+      return day < firstDay || (!!lastDay && day > lastDay);
     },
     get future() { return startsAt > Date.now(); },
     get selected() { return selected; },

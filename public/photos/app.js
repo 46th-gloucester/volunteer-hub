@@ -58,9 +58,42 @@ function updateProgress() {
     percent === 100 && done < files.length ? "Verifying photos..." : `${done} of ${files.length} complete`;
 }
 
+function updateDateWarnings(checking) {
+  const list = $("file-list");
+  const focused = document.activeElement;
+  const flagged = [];
+  const remaining = [];
+  const reviewing = !checking && !uploading && !albumTicket && picker.selected;
+  for (const entry of files) {
+    const mismatch = reviewing && picker.outsideEvent(entry.capture?.day);
+    entry.row.classList.toggle("date-mismatch", mismatch);
+    entry.remove.hidden = uploading || !!albumTicket;
+    entry.remove.ariaDescription = mismatch ? "Taken outside the event dates" : null;
+    if (reviewing) (mismatch ? flagged : remaining).push(entry.row);
+  }
+  for (const [index, row] of [...flagged, ...remaining].entries()) {
+    const next = list.children[index];
+    if (row === next) continue;
+    if (list.moveBefore) list.moveBefore(row, next);
+    else list.insertBefore(row, next);
+  }
+  const count = flagged.length;
+  const warning = $("date-warning");
+  const subject = count === 1 ? "1 photo was" : count + " photos were";
+  const text = count ? subject + " taken outside the event dates. Check you've selected the right event." : "";
+  const appearing = count && !warning.textContent;
+  if (warning.textContent !== text) warning.textContent = text;
+  if (!appearing) return;
+  if (list.contains(focused)) focused.focus({ preventScroll: true });
+  else list.scrollTop = 0;
+  if (list.contains(focused) || focused === $("upload")) focused.scrollIntoView({ block: "nearest" });
+}
+
 function updateControls() {
   $("add-photos").hidden = !picker.selected || picker.future;
   const complete = files.every((entry) => entry.outcome);
+  const checking = checkingDates.size > 0;
+  updateDateWarnings(checking);
   const locked = uploading || (!!albumTicket && !complete);
   const canChoose = config.uploads_enabled && !locked;
   $("change-destination").disabled = locked;
@@ -76,11 +109,12 @@ function updateControls() {
   $("dropzone").className = files.length ? "text-button" : "dropzone";
   $("files").disabled = !canChoose;
   $("dropzone").hidden = !canChoose;
-  for (const button of document.querySelectorAll(".remove")) button.hidden = uploading || !!albumTicket;
   $("upload").hidden = uploading || !config.uploads_enabled || complete;
   $("upload").disabled = $("upload").hidden || signingOut || $("add-photos").hidden;
+  $("upload").ariaDisabled = checking ? "true" : null;
   $("skip-upload").hidden = $("upload").disabled;
-  $("upload").textContent = albumTicket ? "Retry" : "Upload " + count;
+  const label = checking ? "Checking dates..." : "Upload " + count;
+  $("upload").textContent = albumTicket ? "Retry" : label;
   $("sign-out").disabled = uploading || signingOut;
   const folder = picker.selected?.folder_url;
   $("album-link").hidden = !folder;
@@ -106,6 +140,7 @@ viewer.onclose = () => {
   if (history.state?.preview) history.back();
   URL.revokeObjectURL(fullPhoto.src);
   fullPhoto.removeAttribute("src");
+  document.querySelector(".preview:focus")?.scrollIntoView({ block: "nearest" });
 };
 viewer.onclick = (event) => {
   if (event.target === viewer) viewer.close();
@@ -129,11 +164,11 @@ function showThumbnail(entry, preview) {
 
 function addRow(file, extension) {
   const row = $("photo-row").content.firstElementChild.cloneNode(true);
-  const entry = { file, row, status: row.querySelector(".photo-status") };
+  const remove = row.querySelector(".remove");
+  const entry = { file, row, remove, status: row.querySelector(".photo-status") };
   row.querySelector(".thumb").textContent = extension.slice(1).toUpperCase();
   row.title = file.name;
-  const remove = row.querySelector(".remove");
-  remove.setAttribute("aria-label", "Remove " + file.name);
+  remove.ariaLabel = "Remove " + file.name;
   remove.onclick = () => {
     const neighbour = row.nextElementSibling ?? row.previousElementSibling;
     removeRow(entry);
@@ -148,6 +183,7 @@ function addRow(file, extension) {
 function removeRow(entry) {
   if (previewEntry === entry) previewEntry = null;
   if (entry.url) URL.revokeObjectURL(entry.url);
+  checkingDates.delete(entry);
   entry.row.remove();
 }
 
@@ -161,9 +197,11 @@ function clearSelection() {
 
 function selectionChanged() {
   $("feedback").textContent = "";
+  checkDates();
   updateControls();
 }
 
+const checkingDates = new Set();
 let thumbnails = Promise.resolve();
 
 function addFiles(incoming) {
@@ -200,6 +238,30 @@ async function loadImageTools() {
   } catch (cause) {
     throw new Error("Couldn't load the photo tools. Reload the page and select your photos again.", { cause });
   }
+}
+
+function checkDates() {
+  for (const entry of files) {
+    if (checkingDates.size === 2) break;
+    if (entry.capture !== undefined || checkingDates.has(entry)) continue;
+    checkingDates.add(entry);
+    checkDate(entry);
+  }
+}
+
+async function checkDate(entry) {
+  try {
+    const tools = await loadImageTools();
+    const read = async () => {
+      if (checkingDates.has(entry)) return tools.captureTimes(entry.file);
+    };
+    entry.capture = await read().catch(read);
+  } catch {
+    entry.capture = null;
+  }
+  if (!checkingDates.delete(entry)) return;
+  checkDates();
+  if (!checkingDates.size) updateControls();
 }
 
 async function makeThumbnail(entry) {
@@ -244,7 +306,7 @@ $("skip-content").onclick = (event) => {
 $("skip-upload").onclick = () => $("upload").focus();
 
 $("upload").onclick = async () => {
-  if (uploading || signingOut) return;
+  if (uploading || signingOut || $("upload").ariaDisabled === "true") return;
   if (albumTicket) {
     for (const entry of files) if (!entry.outcome) entry.progress = 0;
   }
@@ -395,7 +457,7 @@ async function uploadPhoto(entry, requestUpload, preparePhoto) {
       entry.receipt = null;
     }
   }
-  const copy = await preparePhoto(entry.file);
+  const copy = await preparePhoto(entry.file, entry.capture);
   const session = await requestUpload({
     album: albumTicket,
     size: copy.size,

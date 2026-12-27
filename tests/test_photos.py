@@ -16,6 +16,7 @@ OTHER_PHOTO: FilePayload = {
     "mimeType": "image/png",
     "buffer": (Path(__file__).parent / "fixtures" / "metadata.png").read_bytes(),
 }
+JPEG = (Path(__file__).parent / "fixtures" / "metadata.jpg").read_bytes()
 SESSION = {"receipt": "pending", "url": "/drive"}
 VERIFIED = {"verified": True}
 FOLDER_URL = "https://drive.google.com/drive/folders/test"
@@ -38,6 +39,14 @@ SAVED = {
     "sections": [],
 }
 REFRESHED = {**SAVED, "existing": "second", "title": "Hill walk"}
+
+
+def dated_photo(day: str) -> FilePayload:
+    return {
+        "name": day + ".jpg",
+        "mimeType": "image/jpeg",
+        "buffer": JPEG.replace(b"2025:06:23 13:42:20", f"{day} 23:45:00".encode()),
+    }
 
 
 class PhotoTests(BrowserTestCase):
@@ -864,6 +873,8 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_label("Event date", exact=True)).to_have_value("2024-07-18")
         self.page.get_by_role("button", name="Confirm event").click()
         expect(self.page.locator("#destination-details")).to_contain_text("18 July 2024")
+        self.page.locator("#files").set_input_files(OTHER_PHOTO)
+        expect(self.page.locator("#date-warning")).to_contain_text("1 photo was taken")
 
     def test_invalid_end_date_does_not_interrupt_selecting_a_suggestion(self):
         self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [SAVED]}))
@@ -1208,6 +1219,181 @@ class PhotoTests(BrowserTestCase):
         )
         self.assert_capture_metadata(jpeg)
 
+    def open_photo_upload(self, link=EVENT_LINK):
+        self.page.goto(link)
+        expect(self.photos_heading).to_be_visible()
+
+    def test_date_warnings_follow_the_event_and_selected_photos(self):
+        self.config["extensions"] = [".jpg", ".png"]
+        walk = {**EVENT, "id": "walk", "title": "Walk", "endsAt": None}
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, walk]}))
+        self.open_photo_upload()
+        warning = self.page.locator("#date-warning")
+        photos = [dated_photo(day) for day in ("2024:06:30", "2024:07:02", "2024:07:03", "2024:07:04")]
+        self.page.locator("#files").set_input_files([*photos, PHOTO])
+        expect(warning).to_contain_text("2 photos were taken outside the event dates.")
+        expect(self.upload).to_have_text("Upload 5 photos")
+        expect(self.upload).to_have_accessible_description(warning.inner_text())
+        remove = self.page.get_by_role("button", name="Remove", exact=False)
+        expect(remove.nth(0)).to_have_accessible_name("Remove 2024:06:30.jpg")
+        expect(remove.nth(1)).to_have_accessible_name("Remove 2024:07:04.jpg")
+        expect(self.page.get_by_label("Remove 2024:07:04.jpg")).to_have_accessible_description(
+            "Taken outside the event dates"
+        )
+        self.page.get_by_role("button", name="Change").click()
+        self.page.get_by_role("button", name="Walk").click()
+        expect(warning).to_contain_text("1 photo was taken")
+        expect(remove.nth(1)).to_have_accessible_name("Remove 2024:07:02.jpg")
+        self.page.go_back()
+        self.page.go_forward()
+        expect(warning).to_contain_text("1 photo was taken")
+        self.page.get_by_label("Remove 2024:06:30.jpg").click()
+        expect(warning).to_be_empty()
+        expect(remove.first).to_have_accessible_name("Remove 2024:07:02.jpg")
+        expect(self.upload).to_have_text("Upload 4 photos")
+
+    def test_shared_album_checks_only_known_dates(self):
+        for year, date, end, mismatch in (
+            (2025, None, None, False),
+            (2024, None, None, True),
+            (2025, "2025-06-21", None, False),
+            (2025, "2025-06-24", None, True),
+            (2025, "2025-06-23", "2025-06-23", False),
+            (2025, "2025-06-21", "2025-06-23", False),
+            (2025, "2025-06-21", "2025-06-22", True),
+        ):
+            with self.subTest(year=year, date=date, end=end):
+                album = {**ALBUM, "year": year, "date": date}
+                if end:
+                    album["end_date"] = end
+                self.page.route(
+                    "/api/album-links/" + ALBUM_ID, lambda r, *, album=album: r.fulfill(json=album), times=1
+                )
+                self.open_photo_upload(ALBUM_LINK)
+                self.page.locator("#files").set_input_files(OTHER_PHOTO)
+                expect(self.upload).to_be_enabled()
+                expect(self.page.locator("#date-warning")).to_be_visible(visible=mismatch)
+
+    def add_photos_with_pending_date_check(self, extra=0):
+        self.page.evaluate("""() => {
+          const read = Blob.prototype.arrayBuffer;
+          Blob.prototype.arrayBuffer = async function () {
+            Blob.prototype.arrayBuffer = read;
+            const bytes = await read.call(this);
+            await new Promise(resolve => window.finishRead = resolve);
+            return bytes;
+          };
+        }""")
+
+        photos: list[FilePayload] = [{**PHOTO, "name": f"{i}.png"} for i in range(extra)]
+        self.page.locator("#files").set_input_files([*photos, OTHER_PHOTO])
+        self.page.wait_for_function("typeof finishRead === 'function'")
+
+    def test_date_check_keeps_the_focused_photo_in_view(self):
+        self.page.set_viewport_size({"width": 1280, "height": 500})
+        self.open_photo_upload()
+        self.add_photos_with_pending_date_check(extra=9)
+        remove = self.page.get_by_label("Remove 8.png")
+        remove.focus()
+        self.page.evaluate("finishRead()")
+        expect(self.page.locator("#date-warning")).to_be_visible()
+        expect(remove).to_be_focused()
+        expect(remove).to_be_in_viewport()
+
+    def test_closing_preview_after_date_check_returns_to_visible_photo(self):
+        self.page.set_viewport_size({"width": 1280, "height": 500})
+        self.open_photo_upload()
+        self.add_photos_with_pending_date_check(extra=9)
+        preview = self.page.get_by_label("Enlarge 8.png")
+        preview.press("Enter")
+        self.page.evaluate("finishRead()")
+        expect(self.page.locator("#date-warning")).to_be_visible()
+        self.page.go_back()
+        expect(preview).to_be_focused()
+        expect(preview).to_be_in_viewport()
+
+    def test_warning_keeps_upload_in_view_after_skipping_photos(self):
+        self.page.set_viewport_size({"width": 375, "height": 667})
+        self.open_photo_upload()
+        self.add_photos_with_pending_date_check(extra=9)
+        self.page.get_by_role("button", name="Skip to upload").press("Enter")
+        self.page.keyboard.press("Enter")
+        expect(self.photos_heading).to_have_text("Selected photos")
+        self.page.evaluate("finishRead()")
+        expect(self.page.locator("#date-warning")).to_be_visible()
+        expect(self.upload).to_be_focused()
+        expect(self.upload).to_be_in_viewport()
+
+    def test_upload_is_ready_while_a_removed_photo_is_still_being_read(self):
+        self.open_photo_upload()
+        self.page.evaluate("""() => {
+          const read = Blob.prototype.arrayBuffer;
+          window.reads = {};
+          Blob.prototype.arrayBuffer = async function () {
+            await new Promise(resolve => reads[this.name] = resolve);
+            return read.call(this);
+          };
+        }""")
+        files = self.page.locator("#files")
+        files.set_input_files([PHOTO, {**PHOTO, "name": "stalled.png"}])
+        self.page.wait_for_function("Object.keys(reads).length === 2")
+        files.set_input_files(OTHER_PHOTO)
+        self.page.get_by_label("Remove stalled.png").click()
+        self.page.wait_for_function("'other.png' in reads")
+        self.page.evaluate("reads['other.png']()")
+        self.page.evaluate("reads['walk.png']()")
+        expect(self.upload).to_be_enabled()
+        expect(self.page.locator("#date-warning")).to_contain_text("1 photo was taken")
+
+    def test_removing_the_pending_photo_unblocks_new_date_checks(self):
+        self.open_photo_upload()
+        files = self.page.locator("#files")
+        files.set_input_files(PHOTO)
+        expect(self.upload).to_be_enabled()
+        self.add_photos_with_pending_date_check()
+        files.set_input_files({**PHOTO, "name": "before.png"})
+        self.page.get_by_label("Remove other.png").click()
+        expect(self.upload).to_have_text("Upload 2 photos")
+        files.set_input_files({**PHOTO, "name": "after.png"})
+        expect(self.upload).to_have_text("Upload 3 photos")
+        self.page.evaluate("finishRead()")
+
+    def test_clearing_during_date_check_ignores_late_results(self):
+        self.open_photo_upload()
+        self.add_photos_with_pending_date_check()
+        expect(self.upload).to_be_disabled()
+        self.page.get_by_role("button", name="Clear").click()
+        self.page.locator("#files").set_input_files(PHOTO)
+        expect(self.upload).to_be_enabled()
+        self.page.evaluate("finishRead()")
+        expect(self.page.locator("#date-warning")).to_be_empty()
+        expect(self.upload).to_have_text("Upload 1 photo")
+
+    def test_recovered_photo_date_warns_before_upload(self):
+        self.mock_successful_upload()
+        self.open_photo_upload()
+        self.page.evaluate("""() => {
+          const read = Blob.prototype.arrayBuffer;
+          Blob.prototype.arrayBuffer = async function () {
+            Blob.prototype.arrayBuffer = read;
+            throw new DOMException("Read interrupted", "NotReadableError");
+          };
+        }""")
+        self.page.locator("#files").set_input_files([OTHER_PHOTO, {**PHOTO, "name": "bad.webp"}])
+        warning = self.page.locator("#date-warning")
+        expect(warning).to_contain_text("1 photo was taken")
+        expect(self.feedback).to_contain_text("Skipped 1")
+        pending = []
+        self.page.route("/drive", pending.append)
+        with self.page.expect_request("/drive"):
+            self.page.get_by_role("button", name="Upload 1 photo").click()
+        expect(warning).to_be_empty()
+        pending[0].fallback()
+        expect(self.photos_heading).to_have_text("1 photo uploaded")
+        self.page.get_by_label("Add more").set_input_files(PHOTO)
+        expect(self.upload).to_have_text("Upload 1 photo")
+        expect(warning).to_be_empty()
+
     def test_add_photos_waits_for_selection_and_keeps_files_when_changing_events(self):
         walk = {**EVENT, "id": "walk", "title": "Walk"}
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, walk]}))
@@ -1389,7 +1575,13 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         with self.page.expect_request("/api/uploads/batch") as batch:
             self.upload.click()
-        album = {"name": "Walk", "sections": ["Cubs"], "date": "2024-06-01", "year": 2024}
+        album = {
+            "name": "Walk",
+            "sections": ["Cubs"],
+            "date": "2024-06-01",
+            "end_date": "2024-06-01",
+            "year": 2024,
+        }
         self.assertEqual(batch.value.post_data_json, {"album": album, "count": 1})
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         expect(self.page.get_by_role("button", name="Share", exact=True)).to_be_enabled()
@@ -1405,7 +1597,6 @@ class PhotoTests(BrowserTestCase):
 
     def check_saved_album_upload(self, year, folder):
         self.mock_successful_upload()
-        self.page.locator("#files").set_input_files(PHOTO)
         with self.page.expect_request("**/api/uploads/batch*") as batch:
             self.upload.click()
         self.assertEqual(batch.value.url, f"https://hub.test/api/uploads/batch?event_year={year}")
@@ -1419,9 +1610,11 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("Cubs", exact=True).check()
         self.page.get_by_label("Event date", exact=True).fill("2024-01-01")
         self.page.get_by_role("button", name="Walk").click()
+        self.page.locator("#files").set_input_files(PHOTO)
         self.check_saved_album_upload(2023, walk["existing"])
 
     def test_upload_to_a_year_only_match_after_leaving_the_page_open(self):
+        self.config["extensions"] = [".jpg", ".png"]
         self.page.clock.install(time="2024-07-01T12:00:00Z")
         self.open_year_only_matches()
         self.page.get_by_role("button", name="Picnic").click()
@@ -1430,6 +1623,11 @@ class PhotoTests(BrowserTestCase):
         self.page.clock.fast_forward(61 * 60 * 1000)
         self.page.go_forward()
         expect(self.page.get_by_role("heading", name="Picnic")).to_be_visible()
+        self.page.locator("#files").set_input_files([dated_photo("1996:07:01"), OTHER_PHOTO])
+        warning = self.page.locator("#date-warning")
+        expect(warning).to_contain_text("1 photo was taken")
+        self.page.get_by_label("Remove other.png").click()
+        expect(warning).to_be_empty()
         self.check_saved_album_upload(1996, "folder")
 
     def check_unavailable_destination(self, destination, status):
@@ -1682,7 +1880,7 @@ class PhotoTests(BrowserTestCase):
 
         self.page.route("/api/uploads/start", start)
         self.page.route("/api/uploads/complete", lambda r: r.fulfill(json=VERIFIED))
-        self.page.goto(EVENT_LINK)
+        self.open_photo_upload()
         self.page.route("/drive", lambda r: r.fulfill(status=200))
         self.page.locator("#files").set_input_files([PHOTO, OTHER_PHOTO])
         self.page.get_by_role("button", name="Clear").press("Tab")
@@ -1690,6 +1888,7 @@ class PhotoTests(BrowserTestCase):
         expect(skip).to_be_focused()
         skip.press("Enter")
         expect(self.upload).to_be_focused()
+        expect(self.upload).to_be_enabled()
         self.upload.press("Enter")
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         expect(self.page.get_by_label("Add more")).to_be_focused()
@@ -1844,6 +2043,8 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_role("heading", name="Picnic")).to_be_visible()
         expect(self.photos_heading).to_have_text("Add photos")
         expect(self.page.get_by_role("button", name="Share", exact=True)).to_be_enabled()
+        self.page.get_by_role("button", name="Change").click()
+        expect(self.page.get_by_label("Event date", exact=True)).to_have_value("2025-07-18")
 
     def test_back_protects_an_active_batch_and_retry(self):
         self.mock_successful_upload()
