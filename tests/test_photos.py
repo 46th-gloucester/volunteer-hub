@@ -251,6 +251,7 @@ class PhotoTests(BrowserTestCase):
         name.fill("Camp")
         delayed[0].fulfill(json={"events": [EVENT]})
         expect(self.page.locator("#events-status")).to_be_empty()
+        self.page.reload()
         expect(name).to_be_visible()
         expect(name).to_have_value("Camp")
 
@@ -307,6 +308,23 @@ class PhotoTests(BrowserTestCase):
         self.page.go_forward()
         expect(name).to_be_focused()
         expect(name).to_have_value("Another picnic")
+
+    def test_forward_during_reload_keeps_the_shared_event_reachable(self):
+        self.page.goto(EVENT_LINK)
+        self.page.get_by_role("button", name="Change").click()
+        self.page.go_back()
+        camp = self.page.get_by_role("heading", name="Camp")
+        expect(camp).to_be_visible()
+
+        delayed = []
+        self.page.route("**/api/events?year=2024", delayed.append, times=1)
+        with self.page.expect_request("**/api/events?year=2024"):
+            self.page.reload()
+        self.page.go_forward()
+        delayed[0].fulfill(json={"events": [EVENT]})
+        expect(self.page.get_by_role("searchbox")).to_be_visible()
+        self.page.go_back()
+        expect(camp).to_be_visible()
 
     def test_back_reopens_a_shared_album_after_reloading_the_chooser(self):
         self.page.route("/api/album-links/" + ALBUM_ID, lambda r: r.fulfill(json=ALBUM))
@@ -503,6 +521,24 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_role("heading", name="Summer camp")).to_be_visible()
         expect(self.page.get_by_role("link", name="Open in Drive")).to_have_attribute("href", FOLDER_URL)
 
+    def test_back_after_refresh_reapplies_the_latest_filters(self):
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, SAVED]}))
+        for field in ("month", "search"):
+            with self.subTest(field=field):
+                self.page.goto("/")
+                self.select_camp()
+                self.page.go_back()
+                if field == "month":
+                    self.page.get_by_role("combobox", name="Month").select_option("06")
+                else:
+                    self.page.get_by_role("searchbox").fill("walk")
+                self.page.go_forward()
+                expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
+                self.page.reload()
+                self.page.get_by_role("button", name="Change").click()
+                expect(self.page.get_by_role("button", name="Walk")).to_be_visible()
+                expect(self.page.get_by_role("button", name="Camp")).to_be_hidden()
+
     def test_refresh_keeps_the_lookup_error_if_events_are_unavailable(self):
         self.select_camp()
         self.page.route(
@@ -511,6 +547,49 @@ class PhotoTests(BrowserTestCase):
         self.page.reload()
         expect(self.page.locator("#events-status")).to_have_text("Try again later.")
         expect(self.page.get_by_role("searchbox")).to_be_visible()
+
+    def test_forward_shows_the_existing_picker_during_lookup_and_on_failure(self):
+        self.select_camp()
+        self.page.go_back()
+        self.page.get_by_role("radio", name="New event").check()
+        self.page.reload()
+        name = self.page.get_by_label("Event name", exact=True)
+        expect(name).to_be_visible()
+        delayed = []
+        self.page.route("**/api/events?*", delayed.append, times=1)
+        with self.page.expect_request("**/api/events?*"):
+            self.page.go_forward()
+        expect(name).to_be_hidden()
+        expect(self.page.get_by_role("searchbox")).to_be_visible()
+        delayed[0].fulfill(status=503, json={"detail": "Try again later."})
+        expect(self.page.get_by_role("alert").filter(has_text="Try again later.")).to_be_visible()
+
+    def test_refresh_keeps_the_lookup_error_for_a_suggested_album(self):
+        self.open_year_only_matches()
+        picnic = self.page.get_by_role("button", name="Picnic")
+        picnic.click()
+        self.page.route(
+            "**/api/events?year=1996", lambda r: r.fulfill(status=503, json={"detail": "Try again later."})
+        )
+        self.page.reload()
+        expect(self.page.get_by_role("alert").filter(has_text="Try again later.")).to_be_visible()
+        expect(picnic).to_be_visible()
+
+    def test_failed_album_and_match_lookups_show_one_error_until_recovery(self):
+        self.open_year_only_matches()
+        self.page.get_by_role("button", name="Picnic").click()
+        for path in ("events", "album-matches"):
+            self.page.route(
+                f"**/api/{path}?year=1996",
+                lambda r: r.fulfill(status=503, json={"detail": "Try again later."}),
+                times=1,
+            )
+        self.page.reload()
+        error = self.page.get_by_role("alert").filter(has_text="Try again later.")
+        expect(self.page.locator("#match-status")).to_have_text("Try again later.")
+        expect(error).to_have_count(1)
+        self.page.get_by_role("combobox", name="Year").select_option("1995")
+        expect(error).to_have_count(0)
 
     def test_refresh_does_not_replace_a_missing_album_with_a_namesake(self):
         replacement = {**SAVED, "existing": "another"}
@@ -629,6 +708,16 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("radio", name="New event").check()
         expect(name).to_be_empty()
 
+    def test_browsing_existing_events_keeps_the_new_event_draft(self):
+        self.open_new_event()
+        name = self.page.get_by_label("Event name", exact=True)
+        name.fill("Woodland walk")
+        self.page.get_by_role("radio", name="Existing event").check()
+        self.page.get_by_role("button", name="Camp").click()
+        self.page.go_back()
+        self.page.get_by_role("radio", name="New event").check()
+        expect(name).to_have_value("Woodland walk")
+
     def test_missing_event_name_stays_flagged_until_corrected(self):
         self.open_new_event()
         name = self.page.get_by_label("Event name", exact=True)
@@ -694,6 +783,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("I only know the year").check()
         self.page.get_by_role("combobox", name="Year").select_option("1996")
         self.page.get_by_label("Cubs", exact=True).check()
+        return match
 
     def test_year_only_event_needs_a_name_without_a_date(self):
         self.open_year_only_matches()
@@ -713,6 +803,42 @@ class PhotoTests(BrowserTestCase):
         expect(name).to_have_value("Summer camp")
         expect(self.page.get_by_role("combobox", name="Year")).to_have_value("1996")
         expect(separate).to_be_enabled()
+
+    def test_back_while_reloading_a_match_returns_to_the_draft(self):
+        match = self.open_year_only_matches()
+        self.page.get_by_role("button", name="Picnic").click()
+        delayed = []
+        self.page.route("**/api/events?year=1996", delayed.append)
+        with self.page.expect_request("**/api/events?year=1996"):
+            self.page.reload()
+        self.page.go_back()
+        delayed[0].fulfill(json={"events": [match]})
+        expect(self.page.get_by_role("combobox", name="Year")).to_have_value("1996")
+        expect(self.page.get_by_role("button", name="Picnic")).to_be_visible()
+
+    def test_editing_a_draft_during_forward_navigation_keeps_the_latest_details(self):
+        self.open_year_only_matches()
+        self.page.get_by_role("button", name="Picnic").click()
+        self.page.go_back()
+        year = self.page.get_by_role("combobox", name="Year")
+        year.select_option("1998")
+        name = self.page.get_by_label("Event name", exact=True)
+        name.fill("Expedition")
+        self.page.reload()
+        preview = self.page.get_by_label("Folder name")
+        expect(preview).to_have_text("Expedition (Cubs)")
+
+        delayed = []
+        self.page.route("**/api/events?year=1996", delayed.append)
+        with self.page.expect_request("**/api/events?year=1996"):
+            self.page.go_forward()
+        expect(year).to_have_value("1998")
+        expect(name).to_have_value("Expedition")
+        name.fill("Summer expedition")
+        delayed[0].fulfill(json={"events": []})
+        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        expect(preview).to_have_text("Summer expedition (Cubs)")
+        expect(year).to_have_value("1998")
 
     def test_year_only_match_can_be_chosen_without_a_new_name(self):
         self.open_year_only_matches()
@@ -1003,19 +1129,35 @@ class PhotoTests(BrowserTestCase):
         self.page.go_forward()
         expect(self.page.get_by_role("dialog")).to_be_visible()
 
-    def test_refresh_from_preview_returns_to_event_then_back_to_picker(self):
-        self.select_camp()
+    def refresh_from_preview(self):
         self.page.locator("#files").set_input_files(PHOTO)
         self.page.get_by_label("Enlarge walk.png").click()
         with self.page.expect_event("dialog") as warning:
             self.page.once("dialog", lambda dialog: dialog.accept())
             self.page.reload()
         self.assertEqual(warning.value.type, "beforeunload")
+
+    def test_refresh_from_preview_returns_to_event_then_back_to_picker(self):
+        self.select_camp()
+        self.refresh_from_preview()
         expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
         expect(self.page.get_by_role("dialog")).to_be_hidden()
         expect(self.photos_heading).to_have_text("Add photos")
         self.page.go_back()
         expect(self.page.get_by_role("searchbox")).to_be_visible()
+
+    def test_refresh_from_preview_does_not_repeat_a_failed_lookup(self):
+        requests = []
+
+        def lookup(route):
+            requests.append(route.request.url)
+            route.fulfill(status=503, json={"detail": "Try again later."})
+
+        self.select_camp()
+        self.page.route("**/api/events?*", lookup)
+        self.refresh_from_preview()
+        expect(self.page.get_by_role("alert").filter(has_text="Try again later.")).to_be_visible()
+        self.assertEqual(len(requests), 1)
 
     def test_forward_after_removing_a_preview_still_allows_changing_events(self):
         self.page.goto("/photos/")
@@ -1128,9 +1270,6 @@ class PhotoTests(BrowserTestCase):
         album = {"name": "Walk", "sections": ["Cubs"], "date": "2024-06-01", "year": 2024}
         self.assertEqual(batch.value.post_data_json, {"album": album, "count": 1})
         expect(self.photos_heading).to_have_text("1 photo uploaded")
-        self.page.reload()
-        expect(self.page.get_by_role("heading", name="Walk")).to_be_visible()
-        expect(self.photos_heading).to_have_text("Add photos")
         expect(self.page.get_by_role("button", name="Share", exact=True)).to_be_enabled()
 
         self.page.route("**/api/album-matches?*", lambda r: r.fulfill(json={"matches": [SAVED]}))
@@ -1565,6 +1704,24 @@ class PhotoTests(BrowserTestCase):
         expect(self.photos_heading).to_have_text("1 photo uploaded")
         self.page.get_by_role("button", name="Change").click()
         expect(self.page.get_by_role("searchbox")).to_be_visible()
+
+    def test_refresh_after_upload_restores_the_confirmed_event_over_an_edited_draft(self):
+        self.mock_successful_upload()
+        self.open_new_event()
+        name = self.page.get_by_label("Event name", exact=True)
+        name.fill("Picnic")
+        self.page.get_by_label("Cubs", exact=True).check()
+        self.page.get_by_label("Start date").fill("2025-07-18")
+        self.page.get_by_role("button", name="Confirm event").click()
+        self.page.go_back()
+        name.fill("Walk")
+        self.page.go_forward()
+        self.navigate_during_upload(self.page.go_back)
+        expect(self.photos_heading).to_have_text("1 photo uploaded")
+        self.page.reload()
+        expect(self.page.get_by_role("heading", name="Picnic")).to_be_visible()
+        expect(self.photos_heading).to_have_text("Add photos")
+        expect(self.page.get_by_role("button", name="Share", exact=True)).to_be_enabled()
 
     def test_back_protects_an_active_batch_and_retry(self):
         self.mock_successful_upload()

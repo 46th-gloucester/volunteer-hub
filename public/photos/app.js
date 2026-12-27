@@ -15,28 +15,32 @@ async function start() {
   try {
     config = await api("/api/config");
     document.title = "Upload photos · " + config.name;
-    const current = new URL(location.href);
     if (!config.user) {
+      const current = new URL(location.href);
       const login = new URL("/api/auth/login", current);
       login.searchParams.set("return_to", current.pathname + current.search);
       if (config.requires_reauthentication) login.searchParams.set("renew", "true");
       location.replace(login.href);
       return;
     }
+    if (history.length > 1 && history.state?.preview && history.state.sub === config.user.sub) {
+      await new Promise((resolve) => {
+        window.addEventListener("popstate", resolve, { once: true });
+        history.back();
+      });
+    }
     $("uploads-disabled").hidden = config.uploads_enabled;
     picker = createPicker(config, () => {
       if (albumTicket) clearSelection();
       selectionChanged();
     });
-    const preview = history.state?.preview && history.state.sub === config.user.sub;
-    await picker.open(current.searchParams);
     window.onpopstate = ({ state }) => {
       if (viewer.open) viewer.close();
       if (state?.preview && !previewEntry) return history.back();
       picker.restore(state, files.some((entry) => !entry.outcome));
       if (state?.preview && previewEntry && picker.selected) openPreview(previewEntry);
     };
-    if (preview) history.back();
+    await picker.open(new URLSearchParams(location.search));
     updateControls();
     $("workspace").hidden = false;
   } catch {
