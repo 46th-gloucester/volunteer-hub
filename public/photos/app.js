@@ -60,12 +60,14 @@ function updateProgress() {
 
 function updateDateWarnings(checking) {
   const list = $("file-list");
+  const focused = document.activeElement;
   const flagged = [];
   const remaining = [];
   const reviewing = !checking && !uploading && !albumTicket && picker.selected;
   for (const entry of files) {
     const mismatch = reviewing && picker.outsideEvent(entry.capture?.day);
     entry.row.classList.toggle("date-mismatch", mismatch);
+    entry.remove.hidden = uploading || !!albumTicket;
     entry.remove.ariaDescription = mismatch ? "Taken outside the event dates" : null;
     if (reviewing) (mismatch ? flagged : remaining).push(entry.row);
   }
@@ -79,7 +81,12 @@ function updateDateWarnings(checking) {
   const warning = $("date-warning");
   const subject = count === 1 ? "1 photo was" : count + " photos were";
   const text = count ? subject + " taken outside the event dates. Check you've selected the right event." : "";
-  if (count && !warning.textContent) list.scrollTop = 0;
+  if (count && !warning.textContent) {
+    if (list.contains(focused)) {
+      focused.focus({ preventScroll: true });
+      focused.scrollIntoView({ block: "nearest" });
+    } else list.scrollTop = 0;
+  }
   if (warning.textContent !== text) warning.textContent = text;
 }
 
@@ -103,7 +110,6 @@ function updateControls() {
   $("dropzone").className = files.length ? "text-button" : "dropzone";
   $("files").disabled = !canChoose;
   $("dropzone").hidden = !canChoose;
-  for (const button of document.querySelectorAll(".remove")) button.hidden = uploading || !!albumTicket;
   $("upload").hidden = uploading || !config.uploads_enabled || complete;
   $("upload").disabled = $("upload").hidden || signingOut || $("add-photos").hidden;
   $("upload").ariaDisabled = checking ? "true" : null;
@@ -189,6 +195,7 @@ function clearSelection() {
 }
 
 function selectionChanged() {
+  if (!files.length) metadata = Promise.resolve();
   $("feedback").textContent = "";
   updateControls();
 }

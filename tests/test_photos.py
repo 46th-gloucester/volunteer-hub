@@ -1269,7 +1269,7 @@ class PhotoTests(BrowserTestCase):
                 expect(self.upload).to_be_enabled()
                 expect(self.page.locator("#date-warning")).to_be_visible(visible=mismatch)
 
-    def test_clearing_during_date_check_ignores_late_results(self):
+    def pause_date_check(self):
         self.page.goto(EVENT_LINK)
         self.page.evaluate("""() => {
           const read = Blob.prototype.arrayBuffer;
@@ -1279,13 +1279,29 @@ class PhotoTests(BrowserTestCase):
             return read.call(this);
           };
         }""")
+
+    def test_date_check_keeps_the_focused_photo_in_view(self):
+        self.page.set_viewport_size({"width": 1280, "height": 500})
+        self.pause_date_check()
+        photos: list[FilePayload] = [{**PHOTO, "name": f"{i}.png"} for i in range(9)]
+        self.page.locator("#files").set_input_files([*photos, OTHER_PHOTO])
+        self.page.wait_for_function("typeof finishRead === 'function'")
+        remove = self.page.get_by_label("Remove 8.png")
+        remove.focus()
+        self.page.evaluate("finishRead()")
+        expect(self.page.locator("#date-warning")).to_be_visible()
+        expect(remove).to_be_focused()
+        expect(remove).to_be_in_viewport()
+
+    def test_clearing_during_date_check_ignores_late_results(self):
+        self.pause_date_check()
         self.page.locator("#files").set_input_files(OTHER_PHOTO)
         self.page.wait_for_function("typeof finishRead === 'function'")
         expect(self.upload).to_be_disabled()
         self.page.get_by_role("button", name="Clear").click()
         self.page.locator("#files").set_input_files(PHOTO)
-        self.page.evaluate("finishRead()")
         expect(self.upload).to_be_enabled()
+        self.page.evaluate("finishRead()")
         expect(self.page.locator("#date-warning")).to_be_empty()
         expect(self.upload).to_have_text("Upload 1 photo")
 
