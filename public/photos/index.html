@@ -74,11 +74,11 @@
               <button id="toggle-end" class="text-button" type="button" aria-expanded="false" aria-controls="end-field">Add end date</button>
             </fieldset>
             <label id="year-field" hidden>Year<select id="album-year" required disabled></select></label>
+            <div id="album-error" role="alert"></div>
             <div id="album-matches" hidden>
               <p id="match-status" role="status"></p>
               <div id="matching-events" class="events" role="group" aria-labelledby="match-status"></div>
             </div>
-            <div id="album-error" role="alert"></div>
             <p id="folder-preview" hidden>
               <label for="folder-name">Folder name</label>
               <output id="folder-name" class="muted" aria-live="off"></output>

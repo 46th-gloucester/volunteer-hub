@@ -427,10 +427,9 @@ export function createPicker(config, onChange) {
   albumName.oninput = updateDraft;
   albumDate.onchange = editAlbum;
   albumEnd.oninput = updateDraft;
-  // Clearing the last date segment can change validity without firing input.
-  albumEnd.onblur = updateDraft;
-  albumEnd.onkeyup = ({ key }) => {
-    if (key === "Delete" || key === "Backspace") updateDraft();
+  // Editing individual date segments can change validity without firing input.
+  albumEnd.onkeyup = () => {
+    if (!albumEnd.value) updateDraft();
   };
   toggleEnd.onclick = () => {
     const show = $("end-field").hidden;
@@ -467,6 +466,7 @@ export function createPicker(config, onChange) {
   const touched = new Set();
   newAlbumPanel.addEventListener("focusout", ({ target, relatedTarget }) => {
     if (matchingEvents.contains(relatedTarget)) return;
+    if (target === albumEnd) return updateDraft();
     const field = target.closest("#album-sections, #album-name, #album-date");
     if (!field || field.contains(relatedTarget) || touched.has(field)) return;
     touched.add(field);
@@ -486,8 +486,12 @@ export function createPicker(config, onChange) {
     if (date === "" && (touched.has(albumDate) || albumEnd.value))
       return albumError(albumDate, $("end-field").hidden ? "Enter the event date." : "Enter the start date.");
     if (date && !albumDate.validity.valid) return albumError(albumDate, albumDate.validationMessage);
-    if (!yearOnly.checked && !albumEnd.validity.valid)
+    if (!yearOnly.checked && !albumEnd.validity.valid) {
+      if (document.activeElement === albumEnd) return albumError();
+      if (albumEnd.validity.rangeUnderflow)
+        return albumError(albumEnd, "End date must be on or after the start date.");
       return albumError(albumEnd, albumEnd.validationMessage);
+    }
     albumError();
     if (!name || name.length > albumName.maxLength || !sections.length || date === "") return null;
     if (date === null && !albumYear.value) return null;
