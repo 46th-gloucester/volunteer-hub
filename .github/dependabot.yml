@@ -4,23 +4,38 @@ updates:
     directory: "/"
     schedule:
       interval: "daily"
+      time: "03:00"
     cooldown:
       default-days: 7
+    groups:
+      npm-dependencies:
+        patterns:
+          - "*"
     commit-message:
       prefix: "chore"
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "daily"
+      time: "04:00"
     cooldown:
       default-days: 7
+    groups:
+      python-dependencies:
+        patterns:
+          - "*"
     commit-message:
       prefix: "chore"
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "daily"
+      time: "05:00"
     cooldown:
       default-days: 7
+    groups:
+      github-actions:
+        patterns:
+          - "*"
     commit-message:
       prefix: "chore"
