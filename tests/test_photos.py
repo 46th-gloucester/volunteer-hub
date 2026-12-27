@@ -2018,6 +2018,8 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.get_by_role("heading", name="Picnic")).to_be_visible()
         expect(self.photos_heading).to_have_text("Add photos")
         expect(self.page.get_by_role("button", name="Share", exact=True)).to_be_enabled()
+        self.page.get_by_role("button", name="Change").click()
+        expect(self.page.get_by_label("Event date", exact=True)).to_have_value("2025-07-18")
 
     def test_back_protects_an_active_batch_and_retry(self):
         self.mock_successful_upload()
