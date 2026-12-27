@@ -770,7 +770,7 @@ label.text-button {
   outline-offset: var(--focus-offset);
 }
 .preview:focus-visible .thumb {
-  outline: 2px solid white;
+  outline: 2px solid Canvas;
   outline-offset: calc(var(--focus-offset) - 2px);
 }
 #photo-viewer {
