@@ -1722,7 +1722,7 @@ class PhotoTests(BrowserTestCase):
 
     def check_rejected_shared_destination(self, link, destination, status):
         walk = {**SAVED, "existing": "other"}
-        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [walk]}))
+        self.page.route("**/api/events?*", lambda r: r.fulfill(status=503))
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [destination, walk]}), times=1)
         self.page.route(
             "**/api/uploads/batch*", lambda r: r.fulfill(status=status, json={"detail": "Event unavailable"})
