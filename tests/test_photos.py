@@ -16,6 +16,7 @@ OTHER_PHOTO: FilePayload = {
     "mimeType": "image/png",
     "buffer": (Path(__file__).parent / "fixtures" / "metadata.png").read_bytes(),
 }
+JPEG = (Path(__file__).parent / "fixtures" / "metadata.jpg").read_bytes()
 SESSION = {"receipt": "pending", "url": "/drive"}
 VERIFIED = {"verified": True}
 FOLDER_URL = "https://drive.google.com/drive/folders/test"
@@ -38,6 +39,14 @@ SAVED = {
     "sections": [],
 }
 REFRESHED = {**SAVED, "existing": "second", "title": "Hill walk"}
+
+
+def dated_photo(day: str) -> FilePayload:
+    return {
+        "name": day + ".jpg",
+        "mimeType": "image/jpeg",
+        "buffer": JPEG.replace(b"2025:06:23 13:42:20", f"{day} 23:45:00".encode()),
+    }
 
 
 class PhotoTests(BrowserTestCase):
@@ -1212,20 +1221,11 @@ class PhotoTests(BrowserTestCase):
 
     def test_date_warnings_follow_the_event_and_selected_photos(self):
         self.config["extensions"] = [".jpg", ".png"]
-        source = (Path(__file__).parent / "fixtures" / "metadata.jpg").read_bytes()
-
-        def photo(day: str) -> FilePayload:
-            return {
-                "name": day + ".jpg",
-                "mimeType": "image/jpeg",
-                "buffer": source.replace(b"2025:06:23 13:42:20", f"{day} 23:45:00".encode()),
-            }
-
         walk = {**EVENT, "id": "walk", "title": "Walk", "endsAt": None}
         self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, walk]}))
         self.page.goto(EVENT_LINK)
         warning = self.page.locator("#date-warning")
-        photos = [photo(day) for day in ("2024:06:30", "2024:07:02", "2024:07:03", "2024:07:04")]
+        photos = [dated_photo(day) for day in ("2024:06:30", "2024:07:02", "2024:07:03", "2024:07:04")]
         self.page.locator("#files").set_input_files([*photos, PHOTO])
         expect(warning).to_contain_text("2 photos were taken outside the event dates.")
         expect(self.upload).to_have_text("Upload 5 photos")
@@ -1275,8 +1275,9 @@ class PhotoTests(BrowserTestCase):
           const read = Blob.prototype.arrayBuffer;
           Blob.prototype.arrayBuffer = async function () {
             Blob.prototype.arrayBuffer = read;
+            const bytes = await read.call(this);
             await new Promise(resolve => window.finishRead = resolve);
-            return read.call(this);
+            return bytes;
           };
         }""")
 
@@ -1600,6 +1601,7 @@ class PhotoTests(BrowserTestCase):
         self.check_saved_album_upload(2023, walk["existing"])
 
     def test_upload_to_a_year_only_match_after_leaving_the_page_open(self):
+        self.config["extensions"] = [".jpg", ".png"]
         self.page.clock.install(time="2024-07-01T12:00:00Z")
         self.open_year_only_matches()
         self.page.get_by_role("button", name="Picnic").click()
@@ -1608,8 +1610,11 @@ class PhotoTests(BrowserTestCase):
         self.page.clock.fast_forward(61 * 60 * 1000)
         self.page.go_forward()
         expect(self.page.get_by_role("heading", name="Picnic")).to_be_visible()
-        self.page.locator("#files").set_input_files(OTHER_PHOTO)
-        expect(self.page.locator("#date-warning")).to_contain_text("1 photo was taken")
+        self.page.locator("#files").set_input_files([dated_photo("1996:07:01"), OTHER_PHOTO])
+        warning = self.page.locator("#date-warning")
+        expect(warning).to_contain_text("1 photo was taken")
+        self.page.get_by_label("Remove other.png").click()
+        expect(warning).to_be_empty()
         self.check_saved_album_upload(1996, "folder")
 
     def check_unavailable_destination(self, destination, status):
