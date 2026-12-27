@@ -416,7 +416,7 @@ fieldset {
 }
 
 #new-album-panel > label,
-#start-field {
+#album-dates {
   margin-top: 12px;
 }
 #album-sections {
@@ -442,16 +442,19 @@ input[type="checkbox"] {
   border-color: var(--accent);
   color: var(--link);
 }
-#album-date {
-  display: block;
-  max-width: 12rem;
+#album-dates {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#album-dates label {
+  width: min(100%, 12rem);
 }
 #album-year {
   display: block;
   max-width: 7rem;
   margin-top: 8px;
 }
-#album-date-hint,
 #album-name-hint {
   display: block;
   margin-top: 4px;

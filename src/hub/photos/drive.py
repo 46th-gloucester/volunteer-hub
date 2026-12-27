@@ -99,6 +99,7 @@ class Album(NamedTuple):
     sections: list[str]
     day: date | None
     title: str
+    end_date: date | None = None
 
     @property
     def name(self) -> str:
@@ -111,35 +112,64 @@ class EventFolder(NamedTuple):
     sections: list[str]
     day: date | None
     title: str
+    end_date: date | None = None
+
+
+def album_end(props, day: date | None) -> date | None:
+    if not day or "endDate" not in props:
+        return None
+    try:
+        end = date.fromisoformat(props["endDate"])
+    except (ValueError, TypeError):
+        return None
+    return end if end >= day else None
 
 
 async def event_folders(request, root_id, year: int):
     root = escape_query_value(root_id)
-    year_folder = await find_folder(request, f"'{root}' in parents and name='{year}'")
-    if not year_folder:
-        return {}
+    years = {}
+    async for item in list_folders(request, f"'{root}' in parents", "id,name"):
+        name = item["name"]
+        if years.setdefault(name, item["id"]) != item["id"]:
+            years[name] = None
+    if str(year) in years and not years[str(year)]:
+        raise HTTPException(409, DUPLICATE_FOLDERS)
 
-    query = f"'{year_folder}' in parents and appProperties has {{ key='hubRoot' and value='{root}' }}"
+    # Drive only supports exact property matches, so filter spanning albums by date below.
+    scope = "appProperties has { key='crossYear' and value='true' }"
+    if parent := years.get(str(year)):
+        scope = f"'{parent}' in parents or {scope}"
+    query = f"({scope}) and appProperties has {{ key='hubRoot' and value='{root}' }}"
     folder_ids = {}
     albums = {}
     async for folder in list_folders(request, query, "id,name,parents,appProperties"):
         props = folder.get("appProperties", {})
         key = props.get("album", "")
-        if not key.startswith(("manual:", "live:")) or folder.get("parents") != [year_folder]:
+        if not key.startswith(("manual:", "live:")):
+            continue
+        try:
+            day = date.fromisoformat(props["date"]) if "date" in props else None
+        except (TypeError, ValueError):
+            continue
+        end = album_end(props, day)
+        start_year = day.year if day else year
+        if start_year != year and not (start_year < year and end and end.year >= year):
+            continue
+        parent = years.get(str(start_year))
+        if not parent or folder.get("parents") != [parent]:
             continue
         if folder_ids.setdefault(key, folder["id"]) != folder["id"]:
             raise HTTPException(409, DUPLICATE_FOLDERS)
         try:
             sections = SECTIONS.validate_json(props.get("sections", ""))
-            day = date.fromisoformat(props["date"]) if "date" in props else None
         except ValueError:
             continue
-        if not sections or not all(sections) or (day and day.year != year):
+        if not sections or not all(sections):
             continue
         title = folder["name"].removesuffix(f" ({section_label(sections)})")
         if day:
             title = title.removeprefix(f"{day} ")
-        albums[key] = EventFolder(folder["id"], sections, day, title)
+        albums[key] = EventFolder(folder["id"], sections, day, title, end)
     return albums
 
 
@@ -147,21 +177,20 @@ def escape_query_value(value):
     return value.replace("\\", "\\\\").replace("'", "\\'")
 
 
-async def cached_folder_is_valid(request, folder_id: str) -> bool:
+async def cached_folder(request, folder_id: str):
     try:
-        await verify_folder(request, folder_id)
+        return await verify_folder(request, folder_id, fields="appProperties")
     except HTTPException as exc:
-        if exc.status_code == 409:
-            return False
-        raise
-    return True
+        if exc.status_code != 409:
+            raise
+        return None
 
 
 async def get_or_create_album(request, album: Album, key: str):
     root_id = binding(request, "GOOGLE_DRIVE_PHOTO_ARCHIVE_ID")
     slot = "album:" + key
     cached = await upload_index.find_folder(request, root_id, slot)
-    if cached and await cached_folder_is_valid(request, cached):
+    if cached and await cached_folder(request, cached) is not None:
         return cached
 
     folder = await find_folder(
@@ -179,6 +208,10 @@ async def get_or_create_album(request, album: Album, key: str):
     properties = {"hubRoot": root_id, "album": key, "sections": SECTIONS.dump_json(album.sections).decode()}
     if album.day:
         properties["date"] = album.day.isoformat()
+        if album.end_date:
+            properties["endDate"] = album.end_date.isoformat()
+            if album.end_date.year != album.year:
+                properties["crossYear"] = "true"
     if any(len(name) + len(value.encode()) > 124 for name, value in properties.items()):
         raise HTTPException(422, "Event details are too long for Drive. Contact a group admin.")
 

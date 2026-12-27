@@ -285,14 +285,17 @@ class PhotoTests(BrowserTestCase):
         self.page.reload()
         expect(self.page.get_by_role("radio", name="New event")).to_be_visible()
 
-    def test_editing_a_shared_album_preserves_its_start_date(self):
-        album = {**ALBUM, "date": "1996-06-23"}
+    def test_editing_a_shared_album_preserves_its_dates(self):
+        album = {**ALBUM, "date": "1996-06-23", "end_date": "1996-06-25"}
         self.page.route("/api/album-links/" + ALBUM_ID, lambda r: r.fulfill(json=album))
         self.page.goto(ALBUM_LINK)
         self.page.get_by_role("button", name="Change").click()
         date = self.page.get_by_label("Start date")
         expect(date).to_be_visible()
         expect(date).to_have_value(album["date"])
+        expect(self.page.get_by_label("End date")).to_have_value(album["end_date"])
+        self.page.go_back()
+        expect(self.page.locator("#destination-details")).to_contain_text("23 \u2013 25 June 1996")
 
     def test_back_restores_a_shared_album_after_change(self):
         self.page.route("/api/album-links/" + ALBUM_ID, lambda r: r.fulfill(json=ALBUM))
@@ -407,6 +410,15 @@ class PhotoTests(BrowserTestCase):
         month.select_option("")
         expect(self.page.locator("#events > :visible")).to_contain_text(["Walk", "Today", "Camp"])
 
+    def test_completed_camp_appears_in_its_final_month(self):
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
+        camp = {**SAVED, "endsAt": "2024-07-02T23:59:59+01:00"}
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [camp]}))
+        self.page.goto("/photos/")
+        self.page.get_by_role("combobox", name="Month").select_option("07")
+        self.page.get_by_role("button", name="Walk").click()
+        expect(self.page.locator("#destination-details")).to_contain_text("1 June \u2013 2 July 2024")
+
     def test_changing_a_shared_event_opens_near_today(self):
         self.load_events_around_today(EVENT_LINK)
         self.page.get_by_role("button", name="Change").click()
@@ -472,6 +484,7 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.locator("#events-status")).to_have_text("No events found.")
 
     def test_event_filters_use_london_dates(self):
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
         self.page.goto("/photos/")
         self.page.get_by_role("combobox", name="Month").select_option("07")
         expect(self.page.get_by_role("button", name="Camp")).to_contain_text("1 \u2013 3 July")
@@ -499,6 +512,7 @@ class PhotoTests(BrowserTestCase):
         expect(warning).to_be_empty()
 
     def test_section_and_month_filters_find_saved_events(self):
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
         saved = {
             "existing": "folder",
             "title": "Hill walk",
@@ -609,6 +623,31 @@ class PhotoTests(BrowserTestCase):
         expect(preview).to_have_text("Woodland walk (Whole Group)")
         name.clear()
         expect(preview).to_be_hidden()
+
+    def test_correcting_a_camp_range_keeps_the_start_based_folder_name(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).fill("Camp")
+        self.page.get_by_label("Cubs", exact=True).check()
+        start = self.page.get_by_label("Start date")
+        end = self.page.get_by_label("End date")
+        confirm = self.page.get_by_role("button", name="Confirm event")
+        start.fill("2024-07-18")
+        end.fill("2024-07-20")
+        expect(self.page.get_by_label("Folder name")).to_have_text("2024-07-18 Camp (Cubs)")
+        start.fill("2024-07-21")
+        expect(end).to_have_value("2024-07-20")
+        expect(confirm).to_be_disabled()
+        expect(end).to_have_attribute("aria-invalid", "true")
+        end.fill("2024-07-23")
+        confirm.click()
+        expect(self.page.locator("#destination-details")).to_contain_text("21 \u2013 23 July 2024")
+        self.page.go_back()
+        expect(end).to_have_value("2024-07-23")
+        year_only = self.page.get_by_label("I only know the year")
+        year_only.check()
+        expect(end).to_be_hidden()
+        year_only.uncheck()
+        expect(end).to_be_empty()
 
     def test_back_keeps_a_dated_event_in_date_mode(self):
         self.open_new_event()

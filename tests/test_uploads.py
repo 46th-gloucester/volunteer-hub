@@ -202,7 +202,7 @@ class UploadBatchTests(UploadTestCase):
             id="camp",
             title="Autumn / camp",
             startsAt="2026-10-15T23:30:00Z",
-            endsAt=None,
+            endsAt="2026-10-17T23:30:00Z",
             sections=[{"id": "c", "name": "Cubs"}],
         )
         walk = camp.model_copy(update={"id": "walk", "title": "Walk"})
@@ -212,6 +212,7 @@ class UploadBatchTests(UploadTestCase):
         album, key = self.create_folder.call_args.args[1:]
         self.assertEqual(key, "live:camp")
         self.assertEqual(album.year, 2026)
+        self.assertEqual(album.end_date, date(2026, 10, 18))
         self.assertEqual(album.name, "2026-10-16 Autumn - camp (Cubs)")
         self.assertEqual(data["folder"], "drive-folder")
         self.assertEqual(uploads.upload_name(data, 0), "2026-10-16_Autumn-camp_001.jpg")
@@ -236,6 +237,10 @@ class UploadBatchTests(UploadTestCase):
         self.assertEqual(dated_album.name, "2024-06-01 Woodland walk (Cubs)")
         self.assertEqual(dated["prefix"], "2024-06-01_Woodland-walk")
         self.assertNotEqual(key, dated_key)
+        extended, extended_key = self.album_destination(date="2024-06-01", end_date="2024-06-03")
+        self.assertEqual(extended.name, dated_album.name)
+        self.assertEqual(extended_key, dated_key)
+        self.assertEqual(extended.end_date, date(2024, 6, 3))
 
     def test_album_identity_ignores_whitespace_but_distinguishes_sections(self):
         _, key = self.album_destination()
@@ -263,6 +268,8 @@ class UploadBatchTests(UploadTestCase):
             {"name": "2024-07-01 Walk"},
             {"date": "2023-06-01"},
             {"date": "2024-02-30"},
+            {"end_date": "2024-06-02"},
+            {"date": "2024-06-02", "end_date": "2024-06-01"},
             {"date": "2024-07-02"},
             {"year": 2025},
             {"year": group.founding_year - 1},
@@ -302,6 +309,16 @@ class AlbumLinkTests(UploadTestCase):
             remote.assert_not_called()
         self.assertEqual(len(links), 2)
 
+    def test_shared_camp_can_end_next_year(self):
+        today = datetime.now(UTC).date()
+        album = {
+            **self.album,
+            "year": today.year,
+            "date": today.isoformat(),
+            "end_date": f"{today.year + 1}-01-02",
+        }
+        self.assertEqual(self.client.get(self.share_link(album)).json(), album)
+
     def test_shared_link_opens_the_folder_after_the_first_batch(self):
         url = self.share_link(self.album)
         with (
@@ -324,6 +341,20 @@ class AlbumLinkTests(UploadTestCase):
             self.assertEqual(self.client.get(url).json(), self.album)
         with patch.object(drive, "request_json", side_effect=HTTPException(502)):
             self.assertEqual(self.client.get(url).status_code, 502)
+
+    def test_existing_folder_takes_precedence_over_a_shared_end_date(self):
+        album = {**self.album, "date": "2024-06-01"}
+        url = self.share_link({**album, "end_date": "2024-06-04"})
+        with (
+            patch.object(drive, "find_folder", return_value=None),
+            patch.object(drive, "new_id", side_effect=["year", "camp"]),
+            patch.object(drive, "create_folder"),
+            patch.object(drive, "verify_folder", return_value={"appProperties": {"endDate": "2024-06-03"}}),
+        ):
+            self.client.post(
+                "/api/uploads/batch", json={"count": 1, "album": {**album, "end_date": "2024-06-03"}}
+            )
+            self.assertEqual(self.client.get(url).json()["end_date"], "2024-06-03")
 
     def test_shared_link_continues_numbering_in_a_reserved_album(self):
         url = self.share_link(self.album)
@@ -377,6 +408,19 @@ class AlbumLinkTests(UploadTestCase):
 
 
 class EventMatchingTests(UploadTestCase):
+    def test_camp_matches_through_the_day_after_it_ends(self):
+        camp = drive.EventFolder("folder", ["Cubs"], date(2023, 12, 28), "Camp", date(2024, 1, 4))
+        with (
+            patch("src.hub.scoutworks.events_for", return_value=[]),
+            patch.object(drive, "event_folders", return_value={"manual:camp": camp}),
+        ):
+            for day in ("2024-01-01", "2024-01-03", "2024-01-04", "2024-01-05"):
+                with self.subTest(day=day):
+                    (match,) = self.client.get(f"/api/album-matches?day={day}").json()["matches"]
+                    self.assertEqual(match["year"], 2023)
+                    self.assertEqual(match["endsAt"], "2024-01-04T23:59:59.999999Z")
+            self.assertEqual(self.client.get("/api/album-matches?day=2024-01-06").json()["matches"], [])
+
     def test_nearby_matches_span_new_year_and_show_the_closest_first(self):
         camp = Event(
             id="camp",
