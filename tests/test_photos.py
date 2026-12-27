@@ -72,6 +72,7 @@ class PhotoTests(BrowserTestCase):
             lambda r: r.fulfill(json={"album": "ticket", "access": "access", "folder_url": FOLDER_URL}),
         )
         self.upload = self.page.locator("#upload")
+        self.confirm_dates = self.page.get_by_role("checkbox", name="I've checked these photos")
         self.photos_heading = self.page.locator("#photos-heading")
         self.summary = self.page.locator("#upload-summary")
         self.feedback = self.page.locator("#feedback")
@@ -1181,6 +1182,7 @@ class PhotoTests(BrowserTestCase):
                 self.page.locator("#files").set_input_files(
                     Path(__file__).parent / "fixtures" / f"metadata.{ext}"
                 )
+                self.confirm_dates.check()
                 with self.page.expect_request("/drive") as transfer:
                     self.upload.click()
                 expect(self.photos_heading).to_have_text("1 photo uploaded")
@@ -1226,6 +1228,7 @@ class PhotoTests(BrowserTestCase):
           window.createImageBitmap = file => decode(file.type === "image/heic" ? new ImageData(80, 120) : file);
         }""")
         self.page.locator("#files").set_input_files([unsupported, photo])
+        self.confirm_dates.check()
         with (
             self.page.expect_request("/api/uploads/start") as start,
             self.page.expect_request("/drive") as transfer,
@@ -1263,6 +1266,9 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files([*photos, PHOTO])
         expect(warning).to_contain_text("2 photos were taken outside the event dates.")
         expect(self.upload).to_have_text("Upload 5 photos")
+        expect(self.upload).to_be_disabled()
+        self.confirm_dates.check()
+        expect(self.upload).to_be_enabled()
         expect(self.upload).to_have_accessible_description(warning.inner_text())
         remove = self.page.get_by_role("button", name="Remove", exact=False)
         expect(remove.nth(0)).to_have_accessible_name("Remove 2024:06:30.jpg")
@@ -1273,6 +1279,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Change").click()
         self.page.get_by_role("button", name="Walk").click()
         expect(warning).to_contain_text("1 photo was taken")
+        expect(self.confirm_dates).not_to_be_checked()
         expect(remove.nth(1)).to_have_accessible_name("Remove 2024:07:02.jpg")
         self.page.go_back()
         self.page.go_forward()
@@ -1281,6 +1288,31 @@ class PhotoTests(BrowserTestCase):
         expect(warning).to_be_empty()
         expect(remove.first).to_have_accessible_name("Remove 2024:07:02.jpg")
         expect(self.upload).to_have_text("Upload 4 photos")
+        expect(self.upload).to_be_enabled()
+
+    def test_only_new_mismatches_need_fresh_confirmation(self):
+        self.config["extensions"] = [".jpg", ".png"]
+        self.open_photo_upload()
+        files = self.page.locator("#files")
+        files.set_input_files(OTHER_PHOTO)
+        self.confirm_dates.check()
+        self.page.get_by_label("Enlarge other.png").click()
+        self.page.go_back()
+        expect(self.page.get_by_role("dialog")).to_be_hidden()
+        expect(self.confirm_dates).to_be_checked()
+        files.set_input_files(dated_photo("2024:07:02"))
+        expect(self.upload).to_have_text("Upload 2 photos")
+        expect(self.upload).to_be_enabled()
+        files.set_input_files({**OTHER_PHOTO, "name": "extra.png"})
+        expect(self.upload).to_have_text("Upload 3 photos")
+        expect(self.upload).to_be_disabled()
+        self.confirm_dates.check()
+        self.page.get_by_label("Remove extra.png").click()
+        expect(self.confirm_dates).to_be_checked()
+        self.page.get_by_role("button", name="Clear").click()
+        files.set_input_files(OTHER_PHOTO)
+        expect(self.confirm_dates).to_be_visible()
+        expect(self.confirm_dates).not_to_be_checked()
 
     def test_shared_album_checks_only_known_dates(self):
         for year, date, end, mismatch in (
@@ -1301,8 +1333,9 @@ class PhotoTests(BrowserTestCase):
                 )
                 self.open_photo_upload(ALBUM_LINK)
                 self.page.locator("#files").set_input_files(OTHER_PHOTO)
-                expect(self.upload).to_be_enabled()
+                expect(self.upload).to_have_text("Upload 1 photo")
                 expect(self.page.locator("#date-warning")).to_be_visible(visible=mismatch)
+                expect(self.upload).to_be_enabled(enabled=not mismatch)
 
     def add_photos_with_pending_date_check(self, extra=0):
         self.page.evaluate("""() => {
@@ -1342,7 +1375,7 @@ class PhotoTests(BrowserTestCase):
         expect(preview).to_be_focused()
         expect(preview).to_be_in_viewport()
 
-    def test_warning_keeps_upload_in_view_after_skipping_photos(self):
+    def test_skip_to_upload_focuses_confirmation_when_dates_finish(self):
         self.page.set_viewport_size({"width": 375, "height": 667})
         self.open_photo_upload()
         self.add_photos_with_pending_date_check(extra=9)
@@ -1351,8 +1384,12 @@ class PhotoTests(BrowserTestCase):
         expect(self.photos_heading).to_have_text("Selected photos")
         self.page.evaluate("finishRead()")
         expect(self.page.locator("#date-warning")).to_be_visible()
-        expect(self.upload).to_be_focused()
-        expect(self.upload).to_be_in_viewport()
+        expect(self.confirm_dates).to_be_focused()
+        expect(self.confirm_dates).to_be_in_viewport()
+        self.page.keyboard.press("Space")
+        expect(self.upload).to_be_enabled()
+        self.page.keyboard.press("Space")
+        expect(self.upload).to_be_disabled()
 
     def test_upload_is_ready_while_a_removed_photo_is_still_being_read(self):
         self.open_photo_upload()
@@ -1372,8 +1409,9 @@ class PhotoTests(BrowserTestCase):
         self.page.wait_for_function("'other.png' in reads")
         self.page.evaluate("reads['other.png']()")
         self.page.evaluate("reads['walk.png']()")
-        expect(self.upload).to_be_enabled()
         expect(self.page.locator("#date-warning")).to_contain_text("1 photo was taken")
+        self.confirm_dates.check()
+        expect(self.upload).to_be_enabled()
 
     def test_removing_the_pending_photo_unblocks_new_date_checks(self):
         self.open_photo_upload()
@@ -1413,6 +1451,7 @@ class PhotoTests(BrowserTestCase):
         warning = self.page.locator("#date-warning")
         expect(warning).to_contain_text("1 photo was taken")
         expect(self.feedback).to_contain_text("Skipped 1")
+        self.confirm_dates.check()
         pending = []
         self.page.route("/drive", pending.append)
         with self.page.expect_request("/drive"):
@@ -1420,9 +1459,10 @@ class PhotoTests(BrowserTestCase):
         expect(warning).to_be_empty()
         pending[0].fallback()
         expect(self.photos_heading).to_have_text("1 photo uploaded")
-        self.page.get_by_label("Add more").set_input_files(PHOTO)
-        expect(self.upload).to_have_text("Upload 1 photo")
-        expect(warning).to_be_empty()
+        self.page.get_by_label("Add more").set_input_files(OTHER_PHOTO)
+        expect(warning).to_be_visible()
+        expect(self.confirm_dates).not_to_be_checked()
+        expect(self.upload).to_be_disabled()
 
     def test_add_photos_waits_for_selection_and_keeps_files_when_changing_events(self):
         walk = {**EVENT, "id": "walk", "title": "Walk"}
@@ -1863,6 +1903,7 @@ class PhotoTests(BrowserTestCase):
         self.page.route("/api/uploads/resume", renew)
         self.page.goto(EVENT_LINK)
         self.page.locator("#files").set_input_files([PHOTO, OTHER_PHOTO])
+        self.confirm_dates.check()
         self.upload.click()
         expect(self.photos_heading).to_have_text("2 duplicates skipped")
         self.assertEqual(renewals, [{"album": "ticket"}])
@@ -1920,6 +1961,7 @@ class PhotoTests(BrowserTestCase):
             lambda r: r.fulfill(json={"album": "second", "access": "fresh", "folder_url": FOLDER_URL}),
         )
         self.page.get_by_label("Add more").set_input_files([PHOTO, OTHER_PHOTO])
+        self.confirm_dates.check()
         with self.page.expect_request("**/api/uploads/batch*") as second:
             self.upload.click()
         self.assertEqual(second.value.post_data_json, {"event_id": EVENT["id"], "count": 2})
@@ -1939,10 +1981,14 @@ class PhotoTests(BrowserTestCase):
         self.open_photo_upload()
         self.page.route("/drive", lambda r: r.fulfill(status=200))
         self.page.locator("#files").set_input_files([PHOTO, OTHER_PHOTO])
+        expect(self.confirm_dates).to_be_visible()
         self.page.get_by_role("button", name="Clear").press("Tab")
         skip = self.page.get_by_role("button", name="Skip to upload")
         expect(skip).to_be_focused()
         skip.press("Enter")
+        expect(self.confirm_dates).to_be_focused()
+        self.page.keyboard.press("Space")
+        self.page.keyboard.press("Tab")
         expect(self.upload).to_be_focused()
         expect(self.upload).to_be_enabled()
         self.upload.press("Enter")
@@ -2192,6 +2238,7 @@ class PhotoTests(BrowserTestCase):
         self.page.route("/api/uploads/complete", lambda r: r.fulfill(status=409, json={"detail": message}))
         self.page.goto(EVENT_LINK)
         self.page.locator("#files").set_input_files([PHOTO, OTHER_PHOTO])
+        self.confirm_dates.check()
         self.upload.click()
         expect(self.photos_heading).to_have_text("2 photos failed")
         expect(self.feedback).to_have_text(message)
@@ -2212,6 +2259,7 @@ class PhotoTests(BrowserTestCase):
         )
         self.page.goto(EVENT_LINK)
         self.page.locator("#files").set_input_files([PHOTO, OTHER_PHOTO])
+        self.confirm_dates.check()
         self.upload.click()
         expect(self.feedback).to_contain_text("Sign-in expired")
         expect(self.feedback).to_contain_text("Check the album before retrying.")
@@ -2248,6 +2296,7 @@ class PhotoTests(BrowserTestCase):
         self.page.route("/api/uploads/complete", complete)
         self.page.goto(EVENT_LINK)
         self.page.locator("#files").set_input_files([PHOTO, {**PHOTO, "name": "copy.png"}, OTHER_PHOTO])
+        self.confirm_dates.check()
         self.upload.click()
         expect(self.photos_heading).to_have_text("1 photo failed")
         expect(self.summary).to_have_text("1 uploaded · 1 duplicate skipped")

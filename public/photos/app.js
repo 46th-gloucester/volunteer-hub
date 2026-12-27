@@ -4,6 +4,7 @@ import { batchProgress, photoHash, sendPhoto, uploadQueue } from "./upload.js";
 
 const $ = (id) => document.getElementById(id);
 
+const confirmDates = $("confirm-dates");
 let config;
 let picker;
 let files = [];
@@ -31,6 +32,7 @@ async function start() {
     }
     $("uploads-disabled").hidden = config.uploads_enabled;
     picker = createPicker(config, () => {
+      confirmDates.checked = false;
       if (albumTicket) clearSelection();
       selectionChanged();
     });
@@ -80,7 +82,8 @@ function updateDateWarnings(checking) {
   const count = flagged.length;
   const warning = $("date-warning");
   const subject = count === 1 ? "1 photo was" : count + " photos were";
-  const text = count ? subject + " taken outside the event dates. Check you've selected the right event." : "";
+  const text = count ? subject + " taken outside the event dates." : "";
+  confirmDates.parentElement.hidden = !count;
   const appearing = count && !warning.textContent;
   if (warning.textContent !== text) warning.textContent = text;
   if (!appearing) return;
@@ -110,9 +113,12 @@ function updateControls() {
   $("files").disabled = !canChoose;
   $("dropzone").hidden = !canChoose;
   $("upload").hidden = uploading || !config.uploads_enabled || complete;
-  $("upload").disabled = $("upload").hidden || signingOut || $("add-photos").hidden;
+  const needsConfirmation = !confirmDates.parentElement.hidden && !confirmDates.checked;
+  if (needsConfirmation && document.activeElement === $("upload")) confirmDates.focus();
+  const unavailable = $("upload").hidden || signingOut || $("add-photos").hidden;
+  $("skip-upload").hidden = unavailable;
+  $("upload").disabled = unavailable || needsConfirmation;
   $("upload").ariaDisabled = checking ? "true" : null;
-  $("skip-upload").hidden = $("upload").disabled;
   const label = checking ? "Checking dates..." : "Upload " + count;
   $("upload").textContent = albumTicket ? "Retry" : label;
   $("sign-out").disabled = uploading || signingOut;
@@ -189,6 +195,7 @@ function removeRow(entry) {
 
 function clearSelection() {
   if (uploading) return;
+  confirmDates.checked = false;
   files.forEach(removeRow);
   files = [];
   $("upload-summary").textContent = "";
@@ -260,6 +267,7 @@ async function checkDate(entry) {
     entry.capture = null;
   }
   if (!checkingDates.delete(entry)) return;
+  if (confirmDates.checked && picker.outsideEvent(entry.capture?.day)) confirmDates.checked = false;
   checkDates();
   if (!checkingDates.size) updateControls();
 }
@@ -303,7 +311,8 @@ $("skip-content").onclick = (event) => {
   event.preventDefault();
   $("upload-heading").focus();
 };
-$("skip-upload").onclick = () => $("upload").focus();
+confirmDates.onchange = updateControls;
+$("skip-upload").onclick = () => ($("upload").disabled ? confirmDates : $("upload")).focus();
 
 $("upload").onclick = async () => {
   if (uploading || signingOut || $("upload").ariaDisabled === "true") return;
