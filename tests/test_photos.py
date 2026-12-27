@@ -808,6 +808,8 @@ class PhotoTests(BrowserTestCase):
         start.fill("2024-07-21")
         expect(end).to_have_value("2024-07-20")
         expect(confirm).to_be_disabled()
+        expect(self.page.locator("#album-error")).to_be_empty()
+        start.blur()
         expect(end).to_have_attribute("aria-invalid", "true")
         end.fill("2024-07-23")
         confirm.click()

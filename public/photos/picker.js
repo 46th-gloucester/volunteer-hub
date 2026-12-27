@@ -492,7 +492,7 @@ export function createPicker(config, onChange) {
       return albumError(albumDate, $("end-field").hidden ? "Enter the event date." : "Enter the start date.");
     }
     if (!yearOnly.checked && !albumEnd.validity.valid) {
-      if (document.activeElement === albumEnd) return albumError();
+      if (document.activeElement === albumDate || document.activeElement === albumEnd) return albumError();
       if (albumEnd.validity.rangeUnderflow)
         return albumError(albumEnd, "End date must be on or after the start date.");
       return albumError(albumEnd, "Enter a valid end date.");
