@@ -263,6 +263,7 @@ $("upload").onclick = async () => {
     await uploadBatch();
   } catch (error) {
     if (albumTicket) uploadSummary("remaining");
+    else if (error.status === 404 || error.status === 409) picker.invalidateAlbums(error.status);
     $("feedback").textContent = error.message;
   } finally {
     uploading = false;
@@ -312,7 +313,7 @@ async function prepareBatch() {
   }
 
   const selected = picker.selected;
-  const query = selected.id ? `?event_year=${selected.year}` : "";
+  const query = selected.album ? "" : `?event_year=${selected.year}`;
   const result = await api("/api/uploads/batch" + query, {
     event_id: selected.id,
     existing: selected.existing,

@@ -2,15 +2,14 @@ import { api } from "./api.js";
 
 const $ = (id) => document.getElementById(id);
 
-// Drive album tickets last an hour. Leave time to start the upload.
-const REFRESH_AFTER = 55 * 60 * 1000;
+const REFRESH_AFTER = 60 * 60 * 1000;
 
 export function createPicker(config, onChange) {
   let selected = null;
+  let rejectedView;
   const initialUrl = location.href;
   let linkedChoice;
   let lastChoice;
-  let expiresAt;
   const eventYear = $("event-year");
   const status = $("events-status");
   const list = $("events");
@@ -99,6 +98,7 @@ export function createPicker(config, onChange) {
   let startsAt;
   function selectDestination(choice) {
     selected = choice;
+    rejectedView = undefined;
     share.hidden = !(choice?.id || (config.uploads_enabled && choice?.album));
     linkStatus.textContent = "";
     startsAt = Date.parse(choice?.startsAt);
@@ -113,11 +113,9 @@ export function createPicker(config, onChange) {
     updateStart();
   }
 
-  function chooseDestination(choice, request) {
-    if (choice.existing && Date.now() >= request.refreshAt) return showChooser();
+  function chooseDestination(choice) {
     if (location.search) history.replaceState(null, "", chooserUrl());
     lastChoice = choice;
-    expiresAt = choice.existing ? request.refreshAt : Infinity;
     history.pushState({ view: "event" }, "");
     $("notice").textContent = "";
     showSummary(choice);
@@ -164,9 +162,9 @@ export function createPicker(config, onChange) {
   };
 
   function restore(view, hasPendingPhotos) {
-    if (view === "batch" && selected) return;
+    if (selected && view && (view === "batch" || view === rejectedView)) return;
     const choice = view === "linked" ? linkedChoice : view === "event" ? lastChoice : null;
-    if (choice === selected) return;
+    if (choice && choice === selected) return;
     if (change.disabled) {
       // A batch in progress must stay with its original event, including on Retry.
       if (selected === linkedChoice) history.replaceState({ view: "linked" }, "", initialUrl);
@@ -174,7 +172,7 @@ export function createPicker(config, onChange) {
       return;
     }
     if (view === "linked" && !linkedChoice && !hasPendingPhotos) return location.reload();
-    if (choice && (choice === linkedChoice || Date.now() < expiresAt)) return showSummary(choice);
+    if (choice) return showSummary(choice);
     if (view) history.replaceState(null, "", chooserUrl());
     showChooser();
   }
@@ -231,6 +229,7 @@ export function createPicker(config, onChange) {
     const end = new Date(event.endsAt);
     let sections = event.sections.join(" · ") || "Whole Group";
     const button = $("event-row").content.firstElementChild.cloneNode(true);
+    button.onclick = () => chooseDestination(event);
     button.querySelector("strong").textContent = event.title;
     if (start) {
       const parts = dateFormat.formatToParts(start);
@@ -262,7 +261,6 @@ export function createPicker(config, onChange) {
     const button = eventRow(event, start);
     if (!start) button.setAttribute("aria-describedby", heading.id);
     button.dataset.search = (event.title + " " + (event.sections.join(" ") || "Whole Group")).toLowerCase();
-    button.onclick = () => chooseDestination(event, eventRequest);
     return button;
   }
 
@@ -437,9 +435,7 @@ export function createPicker(config, onChange) {
     for (const match of matches) {
       const shared = match.sections.some((name) => name === "Whole Group" || sections.includes(name));
       if (!wholeGroup && match.sections.length && !shared) continue;
-      const button = eventRow(match, match.startsAt ? new Date(match.startsAt) : null);
-      button.onclick = () => chooseDestination(match, lookup);
-      matchingEvents.append(button);
+      matchingEvents.append(eventRow(match, match.startsAt ? new Date(match.startsAt) : null));
     }
     panel.hidden = !matchingEvents.childElementCount;
     matchStatus.textContent = "Select an existing event";
@@ -488,14 +484,24 @@ export function createPicker(config, onChange) {
     }
   }
 
+  function clearAlbumCache() {
+    eventRequest = null;
+    lookup = null;
+  }
+
   return {
     open,
+    invalidateAlbums(status) {
+      rejectedView = history.state?.view;
+      if (selected.existing || (status === 404 && lastChoice?.id === selected.id)) lastChoice = undefined;
+      if (status === 404 && linkedChoice?.id === selected.id) linkedChoice = undefined;
+      clearAlbumCache();
+    },
     restore,
     setFolder(url) {
       if (selected.folder_url === url) return;
       selected.folder_url = url;
-      eventRequest = null;
-      lookup = null;
+      clearAlbumCache();
     },
     get future() { return startsAt > Date.now(); },
     get selected() { return selected; },
