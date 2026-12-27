@@ -2022,7 +2022,15 @@ class PhotoTests(BrowserTestCase):
                     if name == names[0]:
                         expect(self.upload).to_have_text("Upload 1 photo")
                 self.confirm_dates.check()
-                self.upload.click()
+                with (
+                    self.page.expect_request("**/api/uploads/batch*") as batch,
+                    self.page.expect_request("/api/uploads/start") as start,
+                ):
+                    self.upload.click()
+                self.assertEqual(batch.value.post_data_json, {"event_id": EVENT["id"], "count": 1})
+                upload = start.value.post_data_json
+                assert upload is not None
+                self.assertEqual(upload["index"], 0)
                 expect(self.photos_heading).to_have_text("1 photo uploaded")
                 expect(self.page.get_by_role("img", name="camp.png: uploaded")).to_be_visible()
                 expect(self.summary).to_have_text("1 duplicate skipped")
@@ -2068,6 +2076,7 @@ class PhotoTests(BrowserTestCase):
         more.set_input_files(PHOTO)
         expect(self.page.locator(".preview")).to_have_count(1)
         expect(self.upload).to_have_text("Upload 1 photo")
+        expect(self.page.locator("#date-warning")).to_be_empty()
         expect(self.summary).to_be_empty()
 
     def test_jumping_back_to_a_shared_album_clears_another_event_upload(self):
