@@ -349,7 +349,9 @@ class AlbumLinkTests(UploadTestCase):
         properties = {}
 
         def respond(request, path):
-            folder = {"parents": [ROOT]}
+            if path.startswith("files/year?"):
+                return {"parents": [ROOT]}
+            folder = {"parents": ["year"]}
             if "appProperties" in path:
                 folder["appProperties"] = properties
             return folder
