@@ -704,9 +704,15 @@ label.text-button {
 }
 .file-row {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.file-row > :is(.thumb, .preview, .capture-date) {
+  grid-area: 1 / 1;
 }
 .thumb {
   width: 100%;
+  height: 100%;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: 8px;
@@ -735,8 +741,8 @@ label.text-button {
   pointer-events: none;
 }
 .capture-date:not(:empty) {
-  position: absolute;
-  inset: auto 4px 4px;
+  align-self: end;
+  margin: 28px 4px 4px;
   padding: 0.85em 0 3px;
   border-radius: 0 0 4px 4px;
   background: linear-gradient(transparent, #000a 35%, #000c);
@@ -749,7 +755,7 @@ label.text-button {
   pointer-events: none;
 }
 .preview:focus-visible + .capture-date {
-  bottom: 9px;
+  transform: translateY(-5px);
 }
 .date-mismatch::after {
   content: "";
