@@ -28,14 +28,15 @@ async function start() {
       if (albumTicket) clearSelection();
       selectionChanged();
     });
-    history.replaceState(null, "");
+    const preview = history.state?.preview && history.state.sub === config.user.sub;
     await picker.open(current.searchParams);
     window.onpopstate = ({ state }) => {
       if (viewer.open) viewer.close();
       if (state?.preview && !previewEntry) return history.back();
-      picker.restore(state?.view, files.some((entry) => !entry.outcome));
+      picker.restore(state, files.some((entry) => !entry.outcome));
       if (state?.preview && previewEntry && picker.selected) openPreview(previewEntry);
     };
+    if (preview) history.back();
     updateControls();
     $("workspace").hidden = false;
   } catch {
@@ -115,7 +116,7 @@ function showThumbnail(entry, preview) {
   entry.url = URL.createObjectURL(preview);
   img.src = entry.url;
   button.onclick = () => {
-    if (!history.state) history.replaceState({ view: "batch" }, "");
+    if (history.state?.view === "locked") history.replaceState({ ...history.state, view: "batch" }, "");
     history.pushState({ ...history.state, preview: true }, "");
     openPreview(entry);
   };
@@ -442,5 +443,9 @@ function warnBeforeLeaving(event) {
   event.preventDefault();
   event.returnValue = "";
 }
+
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) location.reload();
+});
 
 start();
