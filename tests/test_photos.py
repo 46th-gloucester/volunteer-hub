@@ -31,6 +31,7 @@ EVENT_LINK = "/photos/?event=a%26b&year=2024"
 ALBUM = {"name": "Picnic", "sections": ["Cubs"], "year": 1996, "date": None}
 ALBUM_ID = "a" * 32
 ALBUM_LINK = "/photos/?album=" + ALBUM_ID
+EXISTING_LINK = "/photos/?existing=first&year=2024"
 SAVED = {
     "existing": "first",
     "year": 2024,
@@ -86,7 +87,7 @@ class PhotoTests(BrowserTestCase):
 
     def test_shared_links_survive_login_and_renewal(self):
         self.page.route("**/api/auth/login?*", lambda r: r.fulfill(body="Login"))
-        for target in ("/photos/", EVENT_LINK, ALBUM_LINK):
+        for target in ("/photos/", EVENT_LINK, ALBUM_LINK, EXISTING_LINK):
             for renew in (False, True):
                 with self.subTest(target=target, renew=renew):
                     self.config.update(user=None, requires_reauthentication=renew)
@@ -171,6 +172,33 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Walk").click()
         expect(link).to_be_hidden()
 
+    def test_shared_undated_album_uploads_to_the_original_folder(self):
+        album = {**SAVED, "startsAt": None, "folder_url": FOLDER_URL}
+        awards = {**album, "existing": "awards", "title": "Awards", "folder_url": FOLDER_URL + "-awards"}
+        events = [{**EVENT, "id": "first"}, awards, album]
+        self.page.route("**/api/events?year=2024", lambda r: r.fulfill(json={"events": events}))
+        self.page.add_init_script("navigator.share = async ({url}) => window.shared = url")
+        self.page.goto("/photos/")
+        year = self.page.get_by_role("spinbutton", name="Year")
+        year.fill("2024")
+        year.press("Tab")
+        self.page.get_by_role("button", name="Walk").click()
+        expect(self.page.get_by_role("link", name="Open in Drive")).to_have_attribute("href", FOLDER_URL)
+        self.page.get_by_role("button", name="Share", exact=True).click()
+        link = self.page.evaluate("window.shared")
+        self.assertEqual(link, "https://hub.test" + EXISTING_LINK)
+
+        self.page.goto(link)
+        expect(self.page.get_by_role("heading", name="Walk")).to_be_visible()
+        self.page.reload()
+        self.page.get_by_role("button", name="Change").click()
+        expect(self.page).to_have_url("https://hub.test/photos/")
+        expect(year).to_have_value("2024")
+        self.page.go_back()
+        expect(self.page.get_by_role("heading", name="Walk")).to_be_visible()
+        self.page.locator("#files").set_input_files(PHOTO)
+        self.check_saved_album_upload(2024, "first")
+
     def test_shared_event_keeps_its_year_when_the_undated_filter_is_restored(self):
         self.page.add_init_script("navigator.share = async ({url}) => window.shared = url")
 
@@ -227,11 +255,13 @@ class PhotoTests(BrowserTestCase):
         self.assertEqual(self.page.evaluate("window.attempts"), [url, url])
 
     def test_unavailable_event_link_allows_another_choice(self):
-        self.page.goto("/photos/?event=missing&year=2024")
-        expect(self.page.locator("#notice")).to_contain_text("Choose another event")
-        self.page.get_by_role("button", name="Camp").click()
-        expect(self.page.locator("#notice")).to_be_empty()
-        expect(self.page).to_have_url("https://hub.test/photos/")
+        for link in ("/photos/?event=missing&year=2024", EXISTING_LINK):
+            with self.subTest(link=link):
+                self.page.goto(link)
+                expect(self.page.locator("#notice")).to_contain_text("Choose another event")
+                self.page.get_by_role("button", name="Camp").click()
+                expect(self.page.locator("#notice")).to_be_empty()
+                expect(self.page).to_have_url("https://hub.test/photos/")
 
     def test_replacing_an_event_clears_the_failed_link(self):
         self.page.route("**/api/events?year=2024", lambda r: r.fulfill(status=503), times=1)
@@ -666,7 +696,7 @@ class PhotoTests(BrowserTestCase):
         month.select_option("06")
         self.page.get_by_role("button", name="Hill walk").click()
         expect(self.page.get_by_role("heading", name="Hill walk")).to_be_visible()
-        expect(self.page.get_by_role("button", name="Share", exact=True)).to_be_hidden()
+        expect(self.page.get_by_role("button", name="Share", exact=True)).to_be_enabled()
         expect(self.page.locator("#destination-details")).to_contain_text("1 June 2024")
 
     def test_undated_albums_follow_dated_events_and_are_searchable_by_section(self):
@@ -1636,11 +1666,20 @@ class PhotoTests(BrowserTestCase):
         self.page.route(
             "**/api/uploads/batch*", lambda r: r.fulfill(status=status, json={"detail": "Album unavailable"})
         )
+        self.page.add_init_script("""
+            navigator.share = undefined;
+            navigator.clipboard.writeText = async () => {};
+        """)
         self.page.goto("/photos/")
         self.page.get_by_role("button", name=destination["title"]).click()
+        share = self.page.get_by_role("button", name="Share", exact=True)
+        share.click()
+        expect(self.page.locator("#link-status")).to_have_text("Link copied")
         self.page.locator("#files").set_input_files(PHOTO)
         self.upload.click()
         expect(self.feedback).to_have_text("Album unavailable")
+        expect(share).to_be_hidden()
+        expect(self.page.locator("#link-status")).to_be_empty()
         self.page.get_by_label("Enlarge walk.png").click()
         self.page.go_back()
         expect(self.page.get_by_role("dialog")).to_be_hidden()
@@ -1653,6 +1692,7 @@ class PhotoTests(BrowserTestCase):
         self.page.go_forward()
         expect(camp).to_be_visible()
         camp.click()
+        expect(share).to_be_visible()
         expect(self.upload).to_have_text("Upload 1 photo")
         change.click()
         expect(camp).to_be_visible()
@@ -1680,22 +1720,32 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_role("button", name="Camp").click()
         expect(self.upload).to_have_text("Upload 1 photo")
 
-    def test_unpublished_shared_event_keeps_other_choices_in_forward_history(self):
-        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [SAVED]}))
-        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [EVENT, SAVED]}), times=1)
+    def check_rejected_shared_destination(self, link, destination, status):
+        walk = {**SAVED, "existing": "other"}
+        self.page.route("**/api/events?*", lambda r: r.fulfill(status=503))
+        self.page.route("**/api/events?*", lambda r: r.fulfill(json={"events": [destination, walk]}), times=1)
         self.page.route(
-            "**/api/uploads/batch*", lambda r: r.fulfill(status=404, json={"detail": "Event unavailable"})
+            "**/api/uploads/batch*", lambda r: r.fulfill(status=status, json={"detail": "Event unavailable"})
         )
-        self.page.goto(EVENT_LINK)
+        self.page.add_init_script("""
+            navigator.share = undefined;
+            navigator.clipboard.writeText = () => new Promise(resolve => window.finishCopy = resolve);
+        """)
+        self.page.goto(link)
         self.page.get_by_role("button", name="Change").click()
         self.page.get_by_role("button", name="Walk").click()
         self.page.go_back()
         self.page.go_back()
         expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
 
+        share = self.page.get_by_role("button", name="Share", exact=True)
+        share.click()
+        expect(share).to_be_disabled()
         self.page.locator("#files").set_input_files(PHOTO)
         self.upload.click()
         expect(self.feedback).to_have_text("Event unavailable")
+        self.page.evaluate("finishCopy()")
+        expect(self.page.locator("#link-status")).to_be_empty()
         self.page.go_forward()
         self.page.go_forward()
         expect(self.page.get_by_role("heading", name="Walk")).to_be_visible()
@@ -1704,6 +1754,12 @@ class PhotoTests(BrowserTestCase):
         self.page.go_back()
         self.page.go_back()
         expect(self.page.get_by_role("searchbox")).to_be_visible()
+
+    def test_unpublished_shared_event_keeps_other_choices_in_forward_history(self):
+        self.check_rejected_shared_destination(EVENT_LINK, EVENT, 404)
+
+    def test_unavailable_shared_album_keeps_other_choices_in_forward_history(self):
+        self.check_rejected_shared_destination(EXISTING_LINK, {**SAVED, "title": "Camp"}, 409)
 
     def test_removing_a_photo_preserves_the_other_preview(self):
         self.page.goto(EVENT_LINK)

@@ -9,7 +9,7 @@ export function createPicker(config, onChange) {
   let rejectedView;
   const initialUrl = location.href;
   const chooserUrl = new URL(initialUrl);
-  for (const key of ["event", "year", "album"]) chooserUrl.searchParams.delete(key);
+  for (const key of ["event", "existing", "year", "album"]) chooserUrl.searchParams.delete(key);
   let linkedChoice;
   let lastChoice;
   const sub = config.user.sub;
@@ -64,8 +64,9 @@ export function createPicker(config, onChange) {
 
     const state = history.state;
     const albumId = params.get("album");
-    const eventId = params.get("event");
-    const linked = albumId !== null || eventId !== null;
+    const id = params.get("event");
+    const existing = params.get("existing");
+    const linked = albumId !== null || id !== null || existing !== null;
     if (!linked && state?.sub === sub) return restoreEntry(state);
     history.replaceState(linked ? { sub, view: "linked" } : null, "");
     fillPicker();
@@ -77,9 +78,16 @@ export function createPicker(config, onChange) {
         if (location.href !== initialUrl) return;
         $("notice").textContent = error.message;
       }
-    } else if (eventId !== null) {
+    } else if (linked) {
       eventYear.value = params.get("year") || "";
-      if (eventId && eventYear.checkValidity()) return loadEvents(eventYear.valueAsNumber, eventId);
+      if ((id || existing) && eventYear.checkValidity()) {
+        const request = await loadEvents(eventYear.valueAsNumber);
+        if (!request || location.href !== initialUrl) return;
+        const choice = findDestination(request, { id, existing });
+        if (choice) return openLink(choice);
+        $("notice").textContent = "This event isn't available. Choose another event.";
+        return;
+      }
       $("notice").textContent = "This upload link isn't available. Choose another event.";
       eventYear.value = eventYear.max;
     }
@@ -140,6 +148,15 @@ export function createPicker(config, onChange) {
     history.replaceState(pickerState(), "", chooserUrl);
   };
 
+  function matchesDestination(choice, { id, existing }) {
+    return id ? choice?.id === id : existing && choice?.existing === existing;
+  }
+
+  function findDestination(request, target) {
+    const matches = event => matchesDestination(event, target);
+    return request.events.find(matches) ?? request.undated.find(matches);
+  }
+
   async function restoreEntry(state) {
     const { target, draft } = state;
     const restoringMatch = target && draft;
@@ -158,10 +175,7 @@ export function createPicker(config, onChange) {
         $("notice").textContent = status.textContent;
         return showChooser();
       }
-      const matches = (event) => target.id
-        ? event.id === target.id
-        : target.existing && event.existing === target.existing;
-      choice = request.events.find(matches) ?? request.undated.find(matches);
+      choice = findDestination(request, target);
     } else if (!target && draft) {
       choice = readAlbum();
     }
@@ -194,7 +208,7 @@ export function createPicker(config, onChange) {
   function selectDestination(choice) {
     selected = choice;
     rejectedView = undefined;
-    share.hidden = !(choice?.id || (config.uploads_enabled && choice?.album));
+    share.hidden = !choice || (!choice.id && !config.uploads_enabled);
     linkStatus.textContent = "";
     startsAt = Date.parse(choice?.startsAt);
     firstDay = choice?.startsAt ? londonDate.format(startsAt) : choice?.album?.date;
@@ -284,7 +298,7 @@ export function createPicker(config, onChange) {
   }
 
   let eventRequest;
-  function loadEvents(year = eventYear.valueAsNumber, linkedId) {
+  function loadEvents(year = eventYear.valueAsNumber) {
     if (eventRequest?.year === year && Date.now() < eventRequest.refreshAt) {
       if (eventRequest.needsPosition) positionEvents();
       return eventRequest.pending;
@@ -301,11 +315,11 @@ export function createPicker(config, onChange) {
     eventRequest = request;
     status.role = "status";
     status.textContent = "Loading events...";
-    request.pending = fetchEvents(request, linkedId);
+    request.pending = fetchEvents(request);
     return request.pending;
   }
 
-  async function fetchEvents(request, linkedId) {
+  async function fetchEvents(request) {
     const { year } = request;
     let data;
     try {
@@ -323,11 +337,6 @@ export function createPicker(config, onChange) {
     request.undated = data.events.filter(event => !event.startsAt);
     request.undated.sort((a, b) => a.title.localeCompare(b.title, "en-GB"));
     renderEvents();
-    if (linkedId && location.href === initialUrl) {
-      const event = data.events.find((event) => event.id === linkedId);
-      if (event) openLink(event);
-      else $("notice").textContent = "This event isn't available. Choose another event.";
-    }
     return request;
   }
 
@@ -597,6 +606,10 @@ export function createPicker(config, onChange) {
     matchStatus.textContent = "Select an existing event";
   }
 
+  function canShare(destination) {
+    return selected === destination && !share.hidden;
+  }
+
   share.onclick = async () => {
     if (share.ariaDisabled === "true") return;
     const destination = selected;
@@ -605,15 +618,15 @@ export function createPicker(config, onChange) {
     linkStatus.role = "status";
     linkStatus.textContent = "";
     try {
-      const { album, id, year } = destination;
+      const { album, id, existing, year } = destination;
       const params = album
         ? { album: (await api("/api/album-links", album)).id }
-        : { event: id, year };
-      if (selected !== destination) return;
+        : id ? { event: id, year } : { existing, year };
+      if (!canShare(destination)) return;
       url.search = new URLSearchParams(params);
       await shareLink(url.href, destination);
     } catch (error) {
-      if (selected === destination) {
+      if (canShare(destination)) {
         linkStatus.role = "alert";
         linkStatus.textContent = error.message;
       }
@@ -631,12 +644,12 @@ export function createPicker(config, onChange) {
         if (error.name === "AbortError") return;
       }
     }
-    if (selected !== destination) return;
+    if (!canShare(destination)) return;
     try {
       await navigator.clipboard.writeText(url);
-      if (selected === destination) linkStatus.textContent = "Link copied";
+      if (canShare(destination)) linkStatus.textContent = "Link copied";
     } catch {
-      if (selected === destination) window.prompt("Copy this upload link", url);
+      if (canShare(destination)) window.prompt("Copy this upload link", url);
     }
   }
 
@@ -649,8 +662,12 @@ export function createPicker(config, onChange) {
     open,
     invalidateAlbums(status) {
       rejectedView = history.state?.view;
-      if (selected.existing || (status === 404 && lastChoice?.id === selected.id)) lastChoice = undefined;
-      if (status === 404 && linkedChoice?.id === selected.id) linkedChoice = undefined;
+      if (selected.existing || (selected.id && status === 404)) {
+        share.hidden = true;
+        linkStatus.textContent = "";
+        if (matchesDestination(lastChoice, selected)) lastChoice = undefined;
+        if (matchesDestination(linkedChoice, selected)) linkedChoice = undefined;
+      }
       clearAlbumCache();
     },
     restore,
