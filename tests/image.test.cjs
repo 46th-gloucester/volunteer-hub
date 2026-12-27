@@ -93,12 +93,6 @@ test("only capture time and offset survive in the uploaded EXIF", async (t) => {
   assert.deepEqual(exif.OffsetTimeOriginal.value, ["+01:00"]);
 });
 
-test("unreadable metadata reports the original read failure", async (t) => {
-  const cause = new Error("Metadata read failed");
-  t.mock.method(photo, "arrayBuffer", async () => { throw cause; });
-  await assert.rejects(captureTimes(photo), { message: /convert/, cause });
-});
-
 test("malformed capture dates and offsets do not copy private text", async (t) => {
   mockImages(t);
   const date = "2025:06:23 13:42:20";

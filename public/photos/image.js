@@ -17,9 +17,7 @@ function captureDay(date, offset) {
 }
 
 export async function captureTimes(file) {
-  const { exif = {} } = await exifReader.load(file).catch((cause) => {
-    throw Error(CONVERSION_ERROR, { cause });
-  });
+  const { exif = {} } = await exifReader.load(file);
   const date = exif.DateTimeOriginal?.value?.[0];
   const offset = exif.OffsetTimeOriginal?.value?.[0];
   const times = [];
