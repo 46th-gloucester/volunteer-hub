@@ -138,7 +138,9 @@ class FolderSearchTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(end=end):
                 self.props["endDate"] = end
                 found = await self.find_albums({"files": [self.album]})
-                self.assertIsNone(found["manual:walk"].end_date)
+                self.assertEqual(
+                    found["manual:walk"], drive.EventFolder("album", ["Cubs"], date(2024, 7, 1), "Walk")
+                )
 
     async def test_renamed_album_keeps_its_date_and_historical_sections(self):
         self.album["name"] = "Walk (evening)"
@@ -251,14 +253,19 @@ class AlbumFolderTests(IndexTestCase):
         new_id.assert_not_awaited()
 
     async def test_album_round_trips_through_drive(self):
-        dated = drive.Album(2026, ["Cubs", "Scouts"], date(2026, 12, 30), "Camp", date(2027, 1, 2))
+        def find_folder(request, query):
+            return "year" if "name='2026'" in query else None
+
+        dated = drive.Album(2026, ["Cubs", "Scouts"], date(2026, 7, 1), "Camp")
+        winter = drive.Album(2026, ["Cubs", "Scouts"], date(2026, 12, 30), "Camp", date(2027, 1, 2))
         for key, camp, name in [
-            ("live:camp", dated, "2026-12-30 Camp (Cubs and Scouts)"),
+            ("live:camp", dated, "2026-07-01 Camp (Cubs and Scouts)"),
+            ("manual:winter", winter, "2026-12-30 Camp (Cubs and Scouts)"),
             ("manual:camp", self.camp, "Camp (Cubs)"),
         ]:
             with (
                 self.subTest(key=key),
-                patch.object(drive, "find_folder", side_effect=[None, "year", "year"]),
+                patch.object(drive, "find_folder", side_effect=find_folder),
                 patch.object(drive, "new_id", return_value="album"),
                 patch.object(drive, "verify_folder"),
                 patch.object(drive, "request_json") as remote,
