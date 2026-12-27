@@ -1294,6 +1294,18 @@ class PhotoTests(BrowserTestCase):
         expect(remove).to_be_focused()
         expect(remove).to_be_in_viewport()
 
+    def test_closing_preview_after_date_check_returns_to_visible_photo(self):
+        self.page.set_viewport_size({"width": 1280, "height": 500})
+        self.page.goto(EVENT_LINK)
+        self.add_photos_with_pending_date_check(extra=9)
+        preview = self.page.get_by_label("Enlarge 8.png")
+        preview.press("Enter")
+        self.page.evaluate("finishRead()")
+        expect(self.page.locator("#date-warning")).to_be_visible()
+        self.page.go_back()
+        expect(preview).to_be_focused()
+        expect(preview).to_be_in_viewport()
+
     def test_warning_keeps_upload_in_view_after_skipping_photos(self):
         self.page.set_viewport_size({"width": 375, "height": 667})
         self.page.goto(EVENT_LINK)
@@ -1303,6 +1315,22 @@ class PhotoTests(BrowserTestCase):
         expect(self.page.locator("#date-warning")).to_be_visible()
         expect(self.upload).to_be_focused()
         expect(self.upload).to_be_in_viewport()
+
+    def test_upload_is_ready_while_a_removed_photo_is_still_being_read(self):
+        self.page.goto(EVENT_LINK)
+        self.page.evaluate("""() => {
+          const read = Blob.prototype.arrayBuffer;
+          window.reads = {};
+          Blob.prototype.arrayBuffer = async function () {
+            await new Promise(resolve => reads[this.name] = resolve);
+            return read.call(this);
+          };
+        }""")
+        self.page.locator("#files").set_input_files([PHOTO, OTHER_PHOTO])
+        self.page.wait_for_function("Object.keys(reads).length === 2")
+        self.page.get_by_label("Remove other.png").click()
+        self.page.evaluate("reads['walk.png']()")
+        expect(self.upload).to_be_enabled()
 
     def test_removing_the_pending_photo_unblocks_new_date_checks(self):
         self.page.goto(EVENT_LINK)

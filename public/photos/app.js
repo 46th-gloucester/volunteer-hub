@@ -141,6 +141,7 @@ viewer.onclose = () => {
   if (history.state?.preview) history.back();
   URL.revokeObjectURL(fullPhoto.src);
   fullPhoto.removeAttribute("src");
+  document.querySelector(".preview:focus")?.scrollIntoView({ block: "nearest" });
 };
 viewer.onclick = (event) => {
   if (event.target === viewer) viewer.close();
@@ -241,8 +242,8 @@ async function loadImageTools() {
   }
 }
 
-async function checkDates(added) {
-  await uploadQueue(added, async (entry) => {
+function checkDates(added) {
+  return uploadQueue(added, async (entry) => {
     if (!entry.row.isConnected) return;
     try {
       const tools = await loadImageTools();
@@ -250,8 +251,8 @@ async function checkDates(added) {
     } catch {
       entry.capture = null;
     }
+    if (entry.row.isConnected && files.every(file => file.capture !== undefined)) updateControls();
   });
-  if (added.some((entry) => entry.row.isConnected)) updateControls();
 }
 
 async function makeThumbnail(entry) {
