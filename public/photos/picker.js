@@ -29,6 +29,7 @@ export function createPicker(config, onChange) {
   const change = $("change-destination");
   const linkStatus = $("link-status");
   const confirmEvent = $("confirm-event");
+  const sectionList = new Intl.ListFormat("en-GB");
   const london = { timeZone: "Europe/London" };
   const dayMonth = { ...london, day: "numeric", month: "long" };
   const dateFormat = new Intl.DateTimeFormat("en-GB", dayMonth);
@@ -477,7 +478,14 @@ export function createPicker(config, onChange) {
     const pending = lookup && !lookup.matches;
     const hasMatches = !panel.hidden && matchingEvents.childElementCount > 0;
     confirmEvent.textContent = hasMatches ? "Create a separate event" : "Confirm event";
-    confirmEvent.disabled = !readAlbum() || pending;
+    const album = readAlbum()?.album;
+    confirmEvent.disabled = !album || pending;
+    $("folder-preview").hidden = !album;
+    if (album) {
+      const { date, name, sections } = album;
+      const label = date ? `${date} ${name}` : name;
+      $("folder-name").value = `${label} (${sectionList.format(sections)})`;
+    }
   }
 
   confirmEvent.onclick = () => {
