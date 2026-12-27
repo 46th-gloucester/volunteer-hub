@@ -8,8 +8,13 @@ export function createPicker(config, onChange) {
   let selected = null;
   let rejectedView;
   const initialUrl = location.href;
+  const chooserUrl = new URL(initialUrl);
+  for (const key of ["event", "year", "album"]) chooserUrl.searchParams.delete(key);
   let linkedChoice;
   let lastChoice;
+  const sub = config.user.sub;
+  const eventMonth = $("event-month");
+  const search = $("search");
   const eventYear = $("event-year");
   const status = $("events-status");
   const list = $("events");
@@ -54,19 +59,24 @@ export function createPicker(config, onChange) {
       albumYear.add(new Option(year, year));
     }
 
+    const state = history.state;
     const albumId = params.get("album");
     const eventId = params.get("event");
+    const linked = albumId !== null || eventId !== null;
+    if (!linked && state?.sub === sub) return restoreEntry(state);
+    history.replaceState(linked ? { sub, view: "linked" } : null, "");
+    fillPicker();
     if (albumId !== null) {
       try {
         await restoreAlbum(albumId);
         return;
       } catch (error) {
+        if (location.href !== initialUrl) return;
         $("notice").textContent = error.message;
       }
     } else if (eventId !== null) {
-      $("choose-existing").checked = true;
       eventYear.value = params.get("year") || "";
-      if (eventId && eventYear.checkValidity()) return loadEvents(eventId);
+      if (eventId && eventYear.checkValidity()) return loadEvents(eventYear.valueAsNumber, eventId);
       $("notice").textContent = "This upload link isn't available. Choose another event.";
       eventYear.value = eventYear.max;
     }
@@ -76,20 +86,96 @@ export function createPicker(config, onChange) {
   async function restoreAlbum(albumId) {
     if (!/^[a-f0-9]{32}$/.test(albumId)) throw new Error("This album link isn't valid. Ask for a new link.");
     const { folder_url, ...album } = await api("/api/album-links/" + albumId);
-    $("choose-new").checked = true;
-    albumName.value = album.name;
-    for (const input of sectionsField.elements) input.checked = album.sections.includes(input.value);
-    albumYear.value = album.year;
-    albumDate.value = album.date || "";
-    yearOnly.checked = !album.date;
+    if (location.href !== initialUrl) return;
+    fillPicker({ draft: album });
     openLink({ album, title: album.name, folder_url });
   }
 
-  function showMode() {
+  function pickerState() {
+    const state = { sub, year: eventYear.valueAsNumber, month: eventMonth.value, search: search.value };
+    if ($("choose-new").checked) {
+      state.draft = {
+        name: albumName.value,
+        sections: selectedSections(),
+        date: albumDate.value,
+        yearOnly: yearOnly.checked,
+        year: Number(albumYear.value),
+      };
+    }
+    return state;
+  }
+
+  function fillPicker(state = {}) {
+    const { year, month, search: text, draft } = state;
+    eventYear.value = year ?? eventYear.max;
+    if (!eventYear.validity.valid) eventYear.value = eventYear.max;
+    const filtersChanged = eventMonth.value !== month || search.value !== text;
+    eventMonth.value = month || "";
+    if (eventMonth.selectedIndex < 0) eventMonth.value = "";
+    search.value = typeof text === "string" ? text : "";
+    if (filtersChanged && eventRequest?.events && eventRequest.year === year) renderEvents();
+
+    $(draft ? "choose-new" : "choose-existing").checked = true;
+    if (!draft && state.sub === sub) return; // Browsing existing events leaves the other form untouched.
+    albumName.value = typeof draft?.name === "string" ? draft.name : "";
+    albumDate.value = draft?.date || "";
+    albumYear.value = draft?.year ?? eventYear.max;
+    yearOnly.checked = draft?.yearOnly === true || draft?.date === null;
+    const sections = Array.isArray(draft?.sections) ? draft.sections : [];
+    const invalid = sections.some(name => !config.album_sections.includes(name))
+      || (sections.length > 1 && sections.includes("Whole Group"));
+    for (const input of sectionsField.elements) input.checked = !invalid && sections.includes(input.value);
+  }
+
+  $("destination-chooser").oninput = ({ target }) => {
+    if ($("workspace").hidden) return;
+    if (target !== albumName) $("notice").textContent = "";
+    history.replaceState(pickerState(), "", chooserUrl);
+  };
+
+  async function restoreEntry(state) {
+    const { target, draft } = state;
+    const restoringMatch = target && draft;
+    if (!restoringMatch) fillPicker(state);
+    if (!state.view) return showMode();
+    let choice;
+    if (target && Number.isInteger(target.year)) {
+      if (!restoringMatch) showPanels();
+      else if (newAlbumPanel.hidden) eventYear.value = target.year;
+      const request = await loadEvents(target.year);
+      if (history.state !== state) return;
+      if (restoringMatch) fillPicker(state);
+      if (!request) {
+        history.replaceState(pickerState(), "");
+        if (!draft && target.year === eventYear.valueAsNumber) return;
+        $("notice").textContent = status.textContent;
+        return showChooser();
+      }
+      const matches = (event) => target.id
+        ? event.id === target.id
+        : target.existing && event.existing === target.existing;
+      choice = request.events.find(matches) ?? request.undated.find(matches);
+    } else if (!target && draft) {
+      choice = readAlbum();
+    }
+    if (choice) {
+      lastChoice = choice;
+      return showSummary(choice);
+    }
+    $("notice").textContent = "This event isn't available. Choose another event.";
+    history.replaceState(pickerState(), "");
+    showChooser();
+  }
+
+  function showPanels() {
     const newAlbum = $("choose-new").checked;
     $("existing-event-panel").hidden = newAlbum;
     newAlbumPanel.hidden = !newAlbum;
-    if (newAlbum) return editAlbum();
+  }
+
+  function showMode() {
+    showPanels();
+    if (!newAlbumPanel.hidden) return editAlbum();
     lookup = null;
     panel.hidden = true;
     return loadEvents();
@@ -114,10 +200,16 @@ export function createPicker(config, onChange) {
     updateStart();
   }
 
+  function destinationState({ id, existing, year, album }, view, state = pickerState()) {
+    if (album) return { ...state, view, draft: album };
+    return { ...state, view, target: { id, existing, year } };
+  }
+
   function chooseDestination(choice) {
-    if (location.search) history.replaceState(null, "", chooserUrl());
+    const state = pickerState();
+    history.replaceState(state, "", chooserUrl);
     lastChoice = choice;
-    history.pushState({ view: "event" }, "");
+    history.pushState(destinationState(choice, "event", state), "");
     $("notice").textContent = "";
     showSummary(choice);
   }
@@ -145,55 +237,51 @@ export function createPicker(config, onChange) {
     selectDestination(null);
     $("destination-chooser").hidden = false;
     showMode();
-    const field = newAlbumPanel.hidden ? $("search") : albumName;
+    const field = newAlbumPanel.hidden ? search : albumName;
     field.focus();
-  }
-
-  function chooserUrl() {
-    const url = new URL(location.href);
-    for (const key of ["event", "year", "album"]) url.searchParams.delete(key);
-    return url;
   }
 
   change.onclick = () => {
     if (history.state?.view === "event") return history.back();
-    if (selected === linkedChoice) history.pushState(null, "", chooserUrl());
-    else history.replaceState(null, "", chooserUrl());
+    if (selected === linkedChoice) history.pushState(pickerState(), "", chooserUrl);
+    else history.replaceState(pickerState(), "", chooserUrl);
     showChooser();
   };
 
-  function restore(view, hasPendingPhotos) {
+  function restore(state, hasPendingPhotos) {
+    if (state && state.sub !== sub) return location.reload();
+    const view = state?.view;
     if (selected && view && (view === "batch" || view === rejectedView)) return;
     const choice = view === "linked" ? linkedChoice : view === "event" ? lastChoice : null;
     if (choice && choice === selected) return;
     if (change.disabled) {
       // A batch in progress must stay with its original event, including on Retry.
-      if (selected === linkedChoice) history.replaceState({ view: "linked" }, "", initialUrl);
-      else history.replaceState(null, "", chooserUrl());
+      if (selected === linkedChoice) history.replaceState({ sub, view: "linked" }, "", initialUrl);
+      else history.replaceState(destinationState(selected, "locked"), "", chooserUrl);
       return;
     }
     if (view === "linked" && !linkedChoice && !hasPendingPhotos) return location.reload();
     if (choice) return showSummary(choice);
-    if (view) history.replaceState(null, "", chooserUrl());
+    if (view === "event") return restoreEntry(history.state);
+    if (view) history.replaceState(pickerState(), "", chooserUrl);
+    else if (state) fillPicker(state);
     showChooser();
   }
 
   function openLink(choice) {
     linkedChoice = choice;
-    history.replaceState({ view: "linked" }, "");
     showSummary(choice);
   }
 
   let eventRequest;
-  async function loadEvents(linkedId) {
-    const year = eventYear.valueAsNumber;
+  function loadEvents(year = eventYear.valueAsNumber, linkedId) {
     if (eventRequest?.year === year && Date.now() < eventRequest.refreshAt) {
       if (eventRequest.needsPosition) positionEvents();
-      return;
+      return eventRequest.pending;
     }
     jumpToday.hidden = true;
     list.replaceChildren();
-    if (!eventYear.checkValidity()) {
+    if (!Number.isInteger(year) || year < config.founding_year || year > Number(eventYear.max)) {
       eventRequest = null;
       status.role = "alert";
       status.textContent = `Enter a year between ${config.founding_year} and ${eventYear.max}.`;
@@ -203,6 +291,12 @@ export function createPicker(config, onChange) {
     eventRequest = request;
     status.role = "status";
     status.textContent = "Loading events...";
+    request.pending = fetchEvents(request, linkedId);
+    return request.pending;
+  }
+
+  async function fetchEvents(request, linkedId) {
+    const { year } = request;
     let data;
     try {
       data = await api("/api/events?year=" + year);
@@ -219,11 +313,12 @@ export function createPicker(config, onChange) {
     request.undated = data.events.filter(event => !event.startsAt);
     request.undated.sort((a, b) => a.title.localeCompare(b.title, "en-GB"));
     renderEvents();
-    if (linkedId) {
+    if (linkedId && location.href === initialUrl) {
       const event = data.events.find((event) => event.id === linkedId);
       if (event) openLink(event);
       else $("notice").textContent = "This event isn't available. Choose another event.";
     }
+    return request;
   }
 
   function eventRow(event, start) {
@@ -268,7 +363,7 @@ export function createPicker(config, onChange) {
   function renderEvents() {
     const renderTime = Date.now();
     const { year } = eventRequest;
-    const month = $("event-month").value;
+    const month = eventMonth.value;
     const showToday = year === Number(eventYear.max) && (!month || month === today.slice(5, 7));
     list.replaceChildren(divider);
     const dated = month === "undated" ? [] : eventRequest.events;
@@ -289,7 +384,7 @@ export function createPicker(config, onChange) {
   }
 
   function filterEvents() {
-    const words = $("search").value.trim().toLowerCase().split(/\s+/);
+    const words = search.value.trim().toLowerCase().split(/\s+/);
     for (const button of list.querySelectorAll(".event")) {
       button.hidden = !words.every((word) => button.dataset.search.includes(word));
     }
@@ -310,10 +405,10 @@ export function createPicker(config, onChange) {
   }
 
   eventYear.onchange = () => loadEvents();
-  $("event-month").onchange = () => {
+  eventMonth.onchange = () => {
     if (eventRequest?.events) renderEvents();
   };
-  $("search").oninput = () => {
+  search.oninput = () => {
     if (list.childElementCount) filterEvents();
   };
   $("choose-existing").onchange = showMode;
@@ -323,7 +418,7 @@ export function createPicker(config, onChange) {
   albumYear.onchange = editAlbum;
   yearOnly.onchange = editAlbum;
 
-  sectionsField.onchange = ({ target }) => {
+  sectionsField.oninput = ({ target }) => {
     for (const input of sectionsField.elements) {
       if (input === target) continue;
       if (target.value === "Whole Group" || input.value === "Whole Group") input.checked = false;
@@ -357,7 +452,8 @@ export function createPicker(config, onChange) {
     if (date === "" && touched.has(albumDate)) return albumError(albumDate, "Enter the start date.");
     if (date && !albumDate.validity.valid) return albumError(albumDate, albumDate.validationMessage);
     albumError();
-    if (!name || !sections.length || date === "") return null;
+    if (!name || name.length > albumName.maxLength || !sections.length || date === "") return null;
+    if (date === null && !albumYear.value) return null;
     const year = date ? Number(date.slice(0, 4)) : Number(albumYear.value);
     return { album: { name, sections, year, date }, title: name };
   }
@@ -379,7 +475,7 @@ export function createPicker(config, onChange) {
     albumYear.disabled = !byYear;
 
     const hasSection = sectionsField.querySelector(":checked");
-    if (!config.uploads_enabled || !hasSection || (!byYear && !albumDate.validity.valid)) {
+    if (!config.uploads_enabled || !hasSection || !(byYear ? albumYear : albumDate).validity.valid) {
       lookup = null;
       panel.hidden = true;
       updateDraft();
@@ -425,6 +521,7 @@ export function createPicker(config, onChange) {
       request.matches = (await api("/api/album-matches?" + query)).matches;
     } catch (error) {
       if (lookup !== request) return;
+      $("notice").textContent = "";
       matchStatus.role = "alert";
       matchStatus.textContent = error.message;
       lookup = null;
