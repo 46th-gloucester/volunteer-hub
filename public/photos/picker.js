@@ -499,23 +499,22 @@ export function createPicker(config, onChange) {
   }
 
   const touched = new Set();
-  // Moving fields during mousedown can make the click miss its target.
+  // A focus change during mousedown must not move the target before the click.
   let pressing = false;
-  newAlbumPanel.onmousedown = ({ target }) => {
-    if (!target.closest("label, button")) return;
+  newAlbumPanel.onmousedown = () => {
     pressing = true;
     setTimeout(() => { pressing = false; });
+  };
+  newAlbumPanel.onclick = () => {
+    pressing = false;
+    if (!selected) updateDraft();
   };
 
   newAlbumPanel.addEventListener("focusout", ({ target, relatedTarget }) => {
     if (matchingEvents.contains(relatedTarget)) return;
-    if (target === albumDate) touched.add(albumDate);
-    if (target === albumDate || target === albumEnd) return updateDraft();
-    const field = target.closest("#album-sections, #album-name");
-    if (field?.contains(relatedTarget)) return;
-    if (field) touched.add(field);
-    else if (target !== albumYear) return;
-    if (!pressing) readAlbum();
+    const field = target.closest("#album-sections, #album-name, #album-date");
+    if (field && !field.contains(relatedTarget)) touched.add(field);
+    if (!pressing) updateDraft();
   });
 
   function readAlbum() {

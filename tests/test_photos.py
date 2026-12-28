@@ -878,6 +878,14 @@ class PhotoTests(BrowserTestCase):
         cubs.click()
         expect(cubs).to_be_checked()
 
+    def test_leaving_empty_fields_does_not_interrupt_adding_an_end_date(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).click()
+        self.page.get_by_label("Event date", exact=True).click()
+        self.page.get_by_role("button", name="Add end date").click()
+        expect(self.page.get_by_label("End date", exact=True)).to_be_focused()
+        expect(self.page.get_by_text("Enter an event name.")).to_be_visible()
+
     def test_missing_section_after_entering_event_details(self):
         self.open_new_event()
         self.page.get_by_label("Event name", exact=True).fill("Camp")
