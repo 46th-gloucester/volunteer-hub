@@ -84,6 +84,7 @@ class HubTests(BrowserTestCase):
         for query, labels in {
             "emergency": ["Purple Card - Emergencies"],
             "accident report": ["Incident form - Group"],
+            "incidents": ["Incident form - Group"],
             "accidents": ["Incident form - Group"],
             "injuries": ["Incident form - Group"],
             "reports": ["Incident form - Group"],
