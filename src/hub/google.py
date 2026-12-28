@@ -41,7 +41,7 @@ async def request_json(
                 return data
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         pass
-    raise HTTPException(502, "Google sign-in is unavailable. Please try signing in again.")
+    raise HTTPException(502, "The request to Google failed.")
 
 
 async def access_token(request: Request, scope: str) -> str:
