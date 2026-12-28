@@ -458,6 +458,10 @@ export function createPicker(config, onChange) {
   $("choose-existing").onchange = showMode;
   $("choose-new").onchange = showMode;
   albumName.oninput = updateDraft;
+  // Show the section error while typing so it cannot shift the next click target on blur.
+  albumDate.oninput = () => {
+    if (!sectionsField.querySelector(":checked")) updateDraft();
+  };
   albumDate.onchange = editAlbum;
   albumEnd.oninput = updateDraft;
   // Editing individual date segments can change validity without firing input.
@@ -495,56 +499,75 @@ export function createPicker(config, onChange) {
   }
 
   const touched = new Set();
+  // A focus change during mousedown must not move the target before the click.
+  let pressing = false;
+  newAlbumPanel.onmousedown = () => {
+    pressing = true;
+    setTimeout(() => { pressing = false; });
+  };
+  newAlbumPanel.onclick = () => {
+    pressing = false;
+    if (!selected) updateDraft();
+  };
+
   newAlbumPanel.addEventListener("focusout", ({ target, relatedTarget }) => {
     if (matchingEvents.contains(relatedTarget)) return;
-    if (target === albumDate) touched.add(albumDate);
-    if (target === albumDate || target === albumEnd) return updateDraft();
-    const field = target.closest("#album-sections, #album-name");
-    if (!field || field.contains(relatedTarget) || touched.has(field)) return;
-    touched.add(field);
-    readAlbum();
+    const field = target.closest("#album-sections, #album-name, #album-date");
+    if (field && !field.contains(relatedTarget)) touched.add(field);
+    if (!pressing) updateDraft();
   });
 
   function readAlbum() {
     const sections = selectedSections();
     const name = albumName.value.trim();
     const date = yearOnly.checked ? null : albumDate.value;
-    if (!name && touched.has(albumName)) return albumError(albumName, "Enter an event name.");
-    if (/[\x00-\x1f/\\:*?"<>|]/.test(name) || name.endsWith("."))
-      return albumError(albumName, "Remove special characters or the final full stop from the album name.");
-    if (date === null && /^\d{4}-\d{2}-\d{2} /.test(name))
-      return albumError(albumName, "Leave the date out of the event name.");
-    if (!sections.length && touched.has(sectionsField)) return albumError(sectionsField, "Choose a section.");
-    if (date !== null && !albumDate.validity.valid) {
-      if (albumDate.matches(":focus-within")) return albumError();
-      if (albumDate.validity.rangeUnderflow)
-        return albumError(albumDate, `Choose a date in ${config.founding_year} or later.`);
-      if (albumDate.validity.rangeOverflow)
-        return albumError(albumDate, "Choose a date that isn't in the future.");
-      if (!touched.has(albumDate) && !albumEnd.value) return albumError();
-      return albumError(albumDate, $("end-field").hidden ? "Enter the event date." : "Enter the start date.");
-    }
-    if (!yearOnly.checked && !albumEnd.validity.valid) {
-      if (albumDate.matches(":focus-within") || albumEnd.matches(":focus-within")) return albumError();
-      if (albumEnd.validity.rangeUnderflow)
-        return albumError(albumEnd, "End date must be on or after the start date.");
-      return albumError(albumEnd, "Enter a valid end date.");
-    }
-    albumError();
-    if (!name || name.length > albumName.maxLength || !sections.length) return null;
+    const nameError = eventNameError(name);
+    const detailsEntered = name && (date || yearOnly.checked);
+    const missingSection = !sections.length && (touched.has(sectionsField) || detailsEntered);
+    albumError(albumName, nameError);
+    albumError(sectionsField, missingSection ? "Choose a section." : "");
+    albumError(albumDate, startDateError());
+    albumError(albumEnd, endDateError());
+
+    if (!name || nameError || name.length > albumName.maxLength || !sections.length) return null;
     if (date === null && !albumYear.value) return null;
+    if (date !== null && (!albumDate.validity.valid || !albumEnd.validity.valid)) return null;
     const year = date ? Number(date.slice(0, 4)) : Number(albumYear.value);
     const album = { name, sections, year, date };
     if (date) album.end_date = albumEnd.value || date;
     return { album, title: name };
   }
 
-  function albumError(invalid, message = "") {
-    for (const field of [albumName, sectionsField, albumDate, albumEnd]) {
-      field.ariaInvalid = String(field === invalid);
-    }
-    if ($("album-error").textContent !== message) $("album-error").textContent = message;
-    return null;
+  function eventNameError(name) {
+    if (!name && touched.has(albumName)) return "Enter an event name.";
+    const invalid = name.match(/[/\\:*?"<>|]/);
+    if (invalid?.[0] === '"') return "Remove double quotation marks from the event name.";
+    if (invalid) return `Remove "${invalid[0]}" from the event name.`;
+    if (/[\x00-\x1f]/.test(name)) return "The event name contains a hidden character. Try typing it again.";
+    if (name.endsWith(".")) return "Remove the full stop at the end of the event name.";
+    if (yearOnly.checked && /^\d{4}-\d{2}-\d{2} /.test(name)) return "Leave the date out of the event name.";
+    return "";
+  }
+
+  function startDateError() {
+    if (yearOnly.checked || albumDate.validity.valid || albumDate.matches(":focus-within")) return "";
+    if (albumDate.validity.rangeUnderflow) return `Choose a date in ${config.founding_year} or later.`;
+    if (albumDate.validity.rangeOverflow) return "Choose a date that isn't in the future.";
+    if (!touched.has(albumDate) && !albumEnd.value) return "";
+    return $("end-field").hidden ? "Enter the event date." : "Enter the start date.";
+  }
+
+  function endDateError() {
+    if (yearOnly.checked || albumEnd.validity.valid) return "";
+    if (albumDate.matches(":focus-within") || albumEnd.matches(":focus-within")) return "";
+    if (albumEnd.validity.rangeUnderflow) return "End date must be on or after the start date.";
+    return "Enter a valid end date.";
+  }
+
+  function albumError(field, message) {
+    const error = $(field.getAttribute("aria-errormessage"));
+    field.ariaInvalid = String(Boolean(message));
+    if (error.textContent !== message) error.textContent = message;
   }
 
   let lookup;
@@ -574,15 +597,18 @@ export function createPicker(config, onChange) {
   }
 
   function updateDraft() {
-    const pending = lookup && !lookup.matches;
     const album = readAlbum()?.album;
-    confirmEvent.disabled = !album || pending;
     $("folder-preview").hidden = !album;
+    updateConfirmation();
     if (album) {
       const { date, name, sections } = album;
       const label = date ? `${date} ${name}` : name;
       $("folder-name").value = `${label} (${sectionList.format(sections)})`;
     }
+  }
+
+  function updateConfirmation() {
+    confirmEvent.disabled = $("folder-preview").hidden || (lookup && !lookup.matches);
   }
 
   confirmEvent.onclick = () => {
@@ -606,12 +632,12 @@ export function createPicker(config, onChange) {
       matchStatus.role = "alert";
       matchStatus.textContent = error.message;
       lookup = null;
-      updateDraft();
+      updateConfirmation();
       return;
     }
     if (lookup !== request) return;
     renderMatches(request.matches);
-    updateDraft();
+    updateConfirmation();
   }
 
   function renderMatches(matches) {

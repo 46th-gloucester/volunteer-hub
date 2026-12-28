@@ -827,15 +827,88 @@ class PhotoTests(BrowserTestCase):
         self.open_new_event()
         name = self.page.get_by_label("Event name", exact=True)
         name.press("Tab")
-        error = self.page.locator("#album-error")
+        error = self.page.locator("#album-name-error")
         expect(error).to_contain_text("Enter an event name")
         self.page.get_by_label("Cubs", exact=True).check()
         self.page.get_by_label("Event date", exact=True).fill("2025-06-02")
         expect(error).to_contain_text("Enter an event name")
         expect(name).to_have_attribute("aria-invalid", "true")
+        name.fill('Camp "Scotland"')
+        expect(error).to_contain_text("double quotation marks")
+        name.fill("Camp\tScotland")
+        expect(error).to_contain_text("hidden character")
+        name.fill("Camp.")
+        expect(error).to_contain_text("full stop")
         name.fill("Camp")
         expect(name).to_have_attribute("aria-invalid", "false")
         expect(error).to_be_empty()
+
+    def test_clicking_the_name_hint_flags_an_empty_event_name(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).click()
+        self.page.get_by_text("Describe the activity in a few words").click()
+        expect(self.page.get_by_text("Enter an event name.")).to_be_visible()
+
+    def test_event_errors_clear_independently(self):
+        self.open_new_event()
+        name = self.page.get_by_label("Event name", exact=True)
+        name.fill("Camp: Scotland")
+        date = self.page.get_by_label("Event date", exact=True)
+        date.fill("9999-01-01")
+        date.blur()
+        name_error = self.page.get_by_text('Remove ":" from the event name.')
+        section_error = self.page.get_by_text("Choose a section.")
+        date_error = self.page.get_by_text("Choose a date that isn't in the future.")
+        expect(name_error).to_be_visible()
+        expect(section_error).to_be_visible()
+        expect(date_error).to_be_visible()
+
+        self.page.get_by_label("Cubs", exact=True).check()
+        expect(section_error).to_be_hidden()
+        expect(name_error).to_be_visible()
+        name.fill("Camp")
+        expect(name_error).to_be_hidden()
+        expect(date_error).to_be_visible()
+        date.fill("2024-07-01")
+        date.blur()
+        expect(date_error).to_be_hidden()
+        expect(self.page.get_by_role("button", name="Confirm event")).to_be_enabled()
+
+    def test_clicking_a_section_from_an_empty_name_selects_it(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).click()
+        cubs = self.page.get_by_label("Cubs", exact=True)
+        cubs.click()
+        expect(cubs).to_be_checked()
+
+    def test_leaving_empty_fields_does_not_interrupt_adding_an_end_date(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).click()
+        self.page.get_by_label("Event date", exact=True).click()
+        self.page.get_by_role("button", name="Add end date").click()
+        expect(self.page.get_by_label("End date", exact=True)).to_be_focused()
+        expect(self.page.get_by_text("Enter an event name.")).to_be_visible()
+
+    def test_missing_section_after_entering_event_details(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).fill("Camp")
+        date = self.page.get_by_label("Event date", exact=True)
+        date.fill("2024-07-01")
+        expect(self.page.get_by_text("Choose a section.")).to_be_visible()
+        self.page.get_by_role("button", name="Add end date").click()
+        expect(self.page.get_by_label("End date", exact=True)).to_be_visible()
+
+    def test_year_only_draft_still_needs_a_section_after_refresh(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).fill("Camp")
+        self.page.get_by_label("I only know the year").check()
+        error = self.page.get_by_text("Choose a section.")
+        expect(error).to_be_visible()
+        self.page.reload()
+        expect(error).to_be_visible()
+        self.page.get_by_label("Cubs", exact=True).check()
+        expect(error).to_be_hidden()
+        expect(self.page.get_by_role("button", name="Confirm event")).to_be_enabled()
 
     def test_folder_preview_follows_new_event_details(self):
         self.config["album_sections"] = ["Beavers", "Cubs", "Scouts", "Whole Group"]
@@ -867,7 +940,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("Event name", exact=True).fill("Camp")
         self.page.get_by_label("Cubs", exact=True).check()
         date = self.page.get_by_label("Event date", exact=True)
-        error = self.page.locator("#album-error")
+        error = self.page.locator("#album-date-error")
         for value, message in (
             ("1952-12-31", "Choose a date in 1953 or later."),
             ("9999-01-01", "Choose a date that isn't in the future."),
@@ -898,7 +971,7 @@ class PhotoTests(BrowserTestCase):
         start.fill("2024-07-21")
         expect(end).to_have_value("2024-07-20")
         expect(confirm).to_be_disabled()
-        expect(self.page.locator("#album-error")).to_be_empty()
+        expect(self.page.locator("#album-end-error")).to_be_empty()
         start.blur()
         expect(end).to_have_attribute("aria-invalid", "true")
         end.fill("2024-07-23")
@@ -936,7 +1009,7 @@ class PhotoTests(BrowserTestCase):
 
     def test_removing_an_invalid_end_date_restores_the_single_day_event(self):
         end = self.open_invalid_date_range()
-        error = self.page.locator("#album-error")
+        error = self.page.locator("#album-end-error")
         expect(self.page.get_by_role("button", name="Confirm event")).to_be_disabled()
         expect(error).to_be_empty()
         end.blur()
@@ -997,8 +1070,13 @@ class PhotoTests(BrowserTestCase):
         confirm = self.page.get_by_role("button", name="Confirm event")
         expect(confirm).to_be_disabled()
         name = self.page.get_by_label("Event name", exact=True)
+        name.click()
+        self.page.get_by_role("combobox", name="Year").click()
+        self.page.keyboard.press("Escape")
+        self.page.keyboard.press("Shift+Tab")
+        expect(self.page.get_by_text("Enter an event name.")).to_be_visible()
         name.fill("1996-06-01 Summer camp")
-        expect(self.page.locator("#album-error")).to_contain_text("Leave the date out")
+        expect(self.page.locator("#album-name-error")).to_contain_text("Leave the date out")
         expect(confirm).to_be_disabled()
         name.fill("Summer camp")
         preview = self.page.get_by_label("Folder name")
@@ -1054,7 +1132,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("Event name", exact=True).focus()
         picnic = self.page.get_by_role("button", name="Picnic")
         picnic.focus()
-        expect(self.page.locator("#album-error")).to_be_empty()
+        expect(self.page.locator("#album-name-error")).to_be_empty()
         picnic.press("Enter")
         change = self.page.get_by_role("button", name="Change")
         expect(change).to_have_accessible_description("Picnic Cubs · 1996")
@@ -1079,6 +1157,23 @@ class PhotoTests(BrowserTestCase):
         searches = [r for r in requests if "/api/album-matches?" in r.url]
         self.assertEqual(searches, [search.value])
         self.assertTrue(search.value.url.endswith("?day=" + date.input_value()))
+
+    def test_section_click_survives_a_late_match(self):
+        pending = []
+        self.page.route("**/api/album-matches?*", pending.append)
+        self.open_new_event()
+        self.page.get_by_label("I only know the year").check()
+        with self.page.expect_request("**/api/album-matches?*"):
+            self.page.get_by_label("Cubs", exact=True).check()
+        self.page.get_by_label("Event name", exact=True).click()
+        scouts = self.page.get_by_label("Scouts", exact=True)
+        scouts.hover()
+        self.page.mouse.down()
+        pending[0].fulfill(json={"matches": [{**SAVED, "startsAt": None}]})
+        expect(self.page.get_by_role("button", name="Walk")).to_be_visible()
+        self.page.mouse.up()
+        expect(scouts).to_be_checked()
+        expect(self.page.get_by_text("Enter an event name.")).to_be_visible()
 
     def test_section_changes_filter_cached_matches(self):
         calls = []
