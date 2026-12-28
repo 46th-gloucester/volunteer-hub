@@ -37,9 +37,10 @@ function renderLinks(groups) {
     const title = document.createElement("h2");
     title.textContent = heading;
     section.append(title);
-    for (const [label, url, icon] of links) {
+    for (const [label, url, icon, keywords = ""] of links) {
       const link = document.createElement("a");
       link.href = url;
+      link.dataset.search = (label + " " + keywords).toLowerCase();
       if (link.origin !== location.origin) {
         link.target = "_blank";
         link.rel = "noopener noreferrer";
@@ -56,10 +57,12 @@ $("link-search").oninput = (event) => {
   let found = false;
   for (const section of document.querySelectorAll(".hub-links section")) {
     const heading = section.querySelector("h2").textContent.toLowerCase();
+    const links = [...section.querySelectorAll("a")];
+    const narrow = words.length === 1 && links.some(link => link.dataset.search.includes(words[0]));
     let visible = false;
-    for (const link of section.querySelectorAll("a")) {
-      const text = heading + " " + link.textContent.toLowerCase();
-      link.hidden = !words.every((word) => text.includes(word));
+    for (const link of links) {
+      const text = narrow ? link.dataset.search : heading + " " + link.dataset.search;
+      link.hidden = !words.every(word => text.includes(word));
       if (!link.hidden) visible = true;
     }
     section.hidden = !visible;

@@ -29,8 +29,8 @@ class LinkTests(unittest.TestCase):
         self.assertEqual(response.headers["cache-control"], "no-store")
         groups = response.json()
         archive = "https://drive.google.com/drive/folders/archive"
-        self.assertIn(archive, [url for _, url, _ in groups["Example"]])
-        urls = [url for items in groups.values() for _, url, _ in items]
+        self.assertIn(archive, [url for _, url, *_ in groups["Example"]])
+        urls = [url for items in groups.values() for _, url, *_ in items]
         self.assertIn(self.env.GROUP_INCIDENT_FORM_URL, urls)
         self.assertIn(self.env.ACTIVITY_NOTIFICATION_FORM_URL, urls)
 
@@ -38,7 +38,7 @@ class LinkTests(unittest.TestCase):
         self.env.ACTIVITY_NOTIFICATION_FORM_URL = "https://example.org/activity"
         sign_in(self.client)
         expected = self.client.get("/api/links").json()
-        urls = [url for items in expected.values() for _, url, _ in items]
+        urls = [url for items in expected.values() for _, url, *_ in items]
         self.assertIn(self.env.ACTIVITY_NOTIFICATION_FORM_URL, urls)
         self.assertNotIn("https://drive.google.com/drive/folders/", urls)
 
@@ -59,7 +59,7 @@ class LinkTests(unittest.TestCase):
 
     def test_local_links_use_the_current_origin(self):
         links = volunteer_links(archive_url="/calendar/", incident_form_url=None, activity_form_url=None)
-        self.assertIn("/calendar/", [url for _, url, _ in links[group.name]])
+        self.assertIn("/calendar/", [url for _, url, *_ in links[group.name]])
 
         for url in ("//example.org", "/\\example.org", "/\t/example.org", "javascript:alert(1)"):
             with self.subTest(url=url), self.assertRaises(ValueError):
