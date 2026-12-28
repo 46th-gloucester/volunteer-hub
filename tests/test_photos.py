@@ -637,7 +637,8 @@ class PhotoTests(BrowserTestCase):
             "**/api/events?year=1996", lambda r: r.fulfill(status=503, json={"detail": "Try again later."})
         )
         self.page.reload()
-        expect(self.page.get_by_role("alert").filter(has_text="Try again later.")).to_be_visible()
+        notice = self.page.get_by_role("alert").filter(has_text="Try again later.")
+        expect(notice).to_have_text("Try again later.")
         expect(picnic).to_be_visible()
 
     def test_failed_album_and_match_lookups_show_one_error_until_recovery(self):
@@ -748,8 +749,13 @@ class PhotoTests(BrowserTestCase):
         expect(heading).to_be_hidden()
 
     def test_retry_keeps_event_filters(self):
+        july_walk = {**SAVED, "startsAt": "2024-07-10T10:00:00Z"}
+        june_camp = {**SAVED, "existing": "june", "title": "June camp"}
+        events = [july_walk, EVENT, june_camp]
+        url = "**/api/events?year=2024"
+        self.page.route(url, lambda r: r.fulfill(json={"events": events}))
         self.page.route(
-            "**/api/events?year=2024",
+            url,
             lambda r: r.fulfill(
                 status=503, headers={"Retry-After": "60"}, json={"detail": "Scoutworks is busy."}
             ),
@@ -765,7 +771,9 @@ class PhotoTests(BrowserTestCase):
         retry.click()
         expect(retry).to_be_visible()
         retry.click()
-        expect(self.page.get_by_role("button", name="Camp")).to_be_visible()
+        buttons = self.page.get_by_role("group", name="Events", exact=True).get_by_role("button")
+        expect(buttons).to_have_count(1)
+        expect(buttons).to_contain_text("Camp")
         expect(retry).to_be_hidden()
         expect(search).to_have_value("Camp")
         expect(self.page.get_by_role("combobox", name="Month")).to_have_value("07")
