@@ -177,7 +177,9 @@ export function createPicker(config, onChange) {
       if (!request) {
         history.replaceState(pickerState(), "");
         if (!draft && target.year === eventYear.valueAsNumber) return;
-        $("notice").textContent = status.firstChild?.textContent;
+        $("notice").textContent = retry.isConnected && retry.disabled
+          ? "We couldn't reopen the selected event."
+          : status.firstChild?.textContent;
         return showChooser();
       }
       choice = findDestination(request, target);

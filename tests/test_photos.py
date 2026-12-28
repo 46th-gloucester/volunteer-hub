@@ -629,16 +629,16 @@ class PhotoTests(BrowserTestCase):
         delayed[0].fulfill(status=503, json={"detail": "Try again later."})
         expect(self.page.get_by_role("alert").filter(has_text="Try again later.")).to_be_visible()
 
-    def test_refresh_keeps_the_lookup_error_for_a_suggested_album(self):
+    def test_refresh_during_rate_limit_returns_to_suggested_album(self):
+        self.page.clock.install()
         self.open_year_only_matches()
         picnic = self.page.get_by_role("button", name="Picnic")
         picnic.click()
-        self.page.route(
-            "**/api/events?year=1996", lambda r: r.fulfill(status=503, json={"detail": "Try again later."})
-        )
+        self.rate_limit_events()
         self.page.reload()
-        expect(self.page.get_by_role("alert").filter(has_text="Try again later.")).to_be_visible()
         expect(picnic).to_be_visible()
+        self.page.clock.fast_forward(60_000)
+        expect(self.page.locator("#notice")).to_have_text("We couldn't reopen the selected event.")
 
     def test_failed_album_and_match_lookups_show_one_error_until_recovery(self):
         self.open_year_only_matches()
@@ -768,8 +768,7 @@ class PhotoTests(BrowserTestCase):
         expect(search).to_have_value("Camp")
         expect(self.page.get_by_role("combobox", name="Month")).to_have_value("07")
 
-    def test_busy_event_service_delays_retry(self):
-        self.page.clock.install(time="2024-09-01T12:00:00Z")
+    def rate_limit_events(self):
         self.page.route(
             "**/api/events?*",
             lambda r: r.fulfill(
@@ -779,6 +778,10 @@ class PhotoTests(BrowserTestCase):
             ),
             times=1,
         )
+
+    def test_busy_event_service_delays_retry(self):
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
+        self.rate_limit_events()
         self.page.goto("/photos/")
         expect(self.page.get_by_role("alert").filter(has_text="Scoutworks is busy")).to_be_visible()
         retry = self.page.get_by_role("button", name="Try again")
