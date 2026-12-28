@@ -264,6 +264,12 @@ class PhotoTests(BrowserTestCase):
                 expect(self.page.locator("#notice")).to_be_empty()
                 expect(self.page).to_have_url("https://hub.test/photos/")
 
+    def test_retry_opens_the_shared_event(self):
+        self.page.route("**/api/events?year=2024", lambda r: r.fulfill(status=503), times=1)
+        self.page.goto(EVENT_LINK)
+        self.page.get_by_role("button", name="Try again").press("Enter")
+        expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
+
     def test_replacing_an_event_clears_the_failed_link(self):
         self.page.route("**/api/events?year=2024", lambda r: r.fulfill(status=503), times=1)
         walk = {**EVENT, "id": "walk", "title": "Walk", "startsAt": "2025-05-01T10:00:00Z", "endsAt": None}
@@ -740,6 +746,23 @@ class PhotoTests(BrowserTestCase):
         search.fill("camp")
         expect(buttons).to_contain_text(["Camp"])
         expect(heading).to_be_hidden()
+
+    def test_retry_keeps_event_filters(self):
+        self.page.route("**/api/events?year=2024", lambda r: r.fulfill(status=503), times=2)
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
+        self.page.goto("/photos/")
+        retry = self.page.get_by_role("button", name="Try again")
+        expect(retry).to_be_visible()
+        self.page.get_by_role("combobox", name="Month").select_option("07")
+        search = self.page.get_by_role("searchbox")
+        search.fill("Camp")
+        retry.click()
+        expect(retry).to_be_visible()
+        retry.click()
+        expect(self.page.get_by_role("button", name="Camp")).to_be_visible()
+        expect(retry).to_be_hidden()
+        expect(search).to_have_value("Camp")
+        expect(self.page.get_by_role("combobox", name="Month")).to_have_value("07")
 
     def test_html_event_responses_show_retry_guidance(self):
         for status in (200, 502):
