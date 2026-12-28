@@ -40,7 +40,7 @@ class LinkTests(unittest.TestCase):
         expected = self.client.get("/api/links").json()
         urls = [url for items in expected.values() for _, url, *_ in items]
         self.assertIn(self.env.ACTIVITY_NOTIFICATION_FORM_URL, urls)
-        self.assertNotIn("https://drive.google.com/drive/folders/", urls)
+        self.assertNotIn("Photo archive", [label for items in expected.values() for label, *_ in items])
 
         invalid = (
             "",
