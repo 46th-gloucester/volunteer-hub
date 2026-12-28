@@ -105,7 +105,8 @@ class ScoutworksTests(unittest.TestCase):
             self.assertNotIn("sensitive", result.text)
             if status in (401, 403):
                 self.assertIn("contact a group admin", result.json()["detail"])
-            else:
-                self.assertIn("Please try again later.", result.json()["detail"])
-            if status == 429:
+            elif status == 429:
+                self.assertEqual(result.json()["detail"], "Scoutworks is busy.")
                 self.assertEqual(result.headers["retry-after"], "60")
+            else:
+                self.assertEqual(result.json()["detail"], "Scoutworks events couldn't load.")
