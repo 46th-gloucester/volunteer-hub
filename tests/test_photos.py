@@ -894,9 +894,9 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("Event name", exact=True).fill("Camp")
         date = self.page.get_by_label("Event date", exact=True)
         date.fill("2024-07-01")
+        expect(self.page.get_by_text("Choose a section.")).to_be_visible()
         self.page.get_by_role("button", name="Add end date").click()
         expect(self.page.get_by_label("End date", exact=True)).to_be_visible()
-        expect(self.page.get_by_text("Choose a section.")).to_be_visible()
 
     def test_year_only_draft_still_needs_a_section_after_refresh(self):
         self.open_new_event()
