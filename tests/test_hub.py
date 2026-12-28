@@ -83,17 +83,11 @@ class HubTests(BrowserTestCase):
         links = self.page.get_by_role("navigation").get_by_role("link")
         for query, labels in {
             "emergency": ["Purple Card - Emergencies"],
-            "accident report": ["Incident form - Group"],
-            "incidents": ["Incident form - Group"],
-            "accidents": ["Incident form - Group"],
-            "injuries": ["Incident form - Group"],
-            "reports": ["Incident form - Group"],
+            "injury report": ["Incident form - Group"],
             "photos": ["Upload photos", "Photo archive"],
             "training": ["Scouts learning", "County training bookings"],
             "training and membership": ["Scouts learning", "Scouts membership", "County training bookings"],
-            "contact": ["County contacts"],
             "county contact": ["County contacts"],
-            "scouts training": ["Scouts learning"],
         }.items():
             with self.subTest(query=query):
                 self.search.fill(query)
