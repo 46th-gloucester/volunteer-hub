@@ -1784,18 +1784,26 @@ class PhotoTests(BrowserTestCase):
         self.page.goto(EVENT_LINK)
         unsupported: FilePayload = {"name": "walk.webp", "mimeType": "image/webp", "buffer": b"unsupported"}
         self.page.locator("#files").set_input_files([unsupported, PHOTO])
-        expect(self.feedback).to_contain_text("JPEG, PNG, HEIC or HEIF")
+        expect(self.feedback).to_contain_text("Skipped 1 file. Choose JPEG, PNG, HEIC or HEIF")
         expect(self.page.locator(".file-row")).to_have_count(1)
         expect(self.page.get_by_role("button", name="Remove walk.png")).to_be_visible()
 
+        self.page.get_by_label("Add more").set_input_files([unsupported, {**PHOTO, "buffer": b""}])
+        expect(self.feedback).to_contain_text("Skipped 2 files. Choose JPEG")
+        expect(self.feedback).to_contain_text("empty")
+        expect(self.upload).to_be_enabled()
+
     def test_selection_keeps_photos_at_the_size_and_count_limits(self):
-        self.config.update(max_file_bytes=len(PNG), max_files=1)
+        limit = 1024 * 1024
+        self.config.update(max_file_bytes=limit, max_files=1)
         self.page.goto(EVENT_LINK)
-        oversized: FilePayload = {**PHOTO, "name": "large.png", "buffer": PNG + b"x"}
-        self.page.locator("#files").set_input_files([oversized, PHOTO])
-        expect(self.feedback).to_contain_text("Skipped 1")
+        at_limit: FilePayload = {**PHOTO, "buffer": PNG.ljust(limit, b"\0")}
+        oversized: FilePayload = {**PHOTO, "name": "large.png", "buffer": PNG.ljust(limit + 1, b"\0")}
+        self.page.locator("#files").set_input_files([oversized, at_limit])
+        expect(self.feedback).to_have_text("Skipped 1 file. Each photo must be at most 1 MiB.")
         expect(self.page.get_by_role("button", name="Remove walk.png")).to_be_visible()
-        self.page.get_by_label("Add more").set_input_files({**PHOTO, "name": "extra.png"})
+        self.page.get_by_label("Add more").set_input_files([{**PHOTO, "name": f"{i}.png"} for i in (1, 2)])
+        expect(self.feedback).to_have_text("Skipped 2 files. You can select up to 1 photo.")
         expect(self.upload).to_have_text("Upload 1 photo")
         expect(self.page.get_by_role("button", name="Remove walk.png")).to_be_visible()
 
