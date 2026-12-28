@@ -39,14 +39,20 @@ def volunteer_links(
     directory = {
         group.name: [
             ("Scoutworks", "https://my.scoutworks.app/", "scoutworks"),
-            ("Upload photos", PHOTO_UPLOAD_PATH, "upload"),
-            ("Photo archive", archive_url, "photos"),
+            ("Upload photos", PHOTO_UPLOAD_PATH, "upload", "pictures images"),
+            ("Photo archive", archive_url, "photos", "photos pictures images"),
         ],
         "Safety and safeguarding": [
-            ("Incident form - Group", incident_form_url, "form"),
+            (
+                "Incident form - Group",
+                incident_form_url,
+                "form",
+                "incidents accidents injury injuries reports",
+            ),
             (
                 "Purple Card - Emergencies",
                 "https://www.scouts.org.uk/volunteers/staying-safe-and-safeguarding/safe-scouting-cards/safe-scouting-what-to-do-in-an-emergency/",
+                "emergency",
                 "emergency",
             ),
             (
@@ -70,7 +76,7 @@ def volunteer_links(
             ("Activity ideas", "https://www.scouts.org.uk/activities/", "ideas"),
         ],
         "Training and membership": [
-            ("Scouts learning", "https://learn.scouts.org.uk/", "learning"),
+            ("Scouts learning", "https://learn.scouts.org.uk/", "learning", "training"),
             ("Scouts membership", "https://membership.scouts.org.uk/", "membership"),
             ("County training bookings", "https://bookwhen.com/gscouts", "calendar"),
         ],
@@ -90,11 +96,12 @@ def volunteer_links(
 
     visible = {}
     for heading, items in directory.items():
-        for label, url, icon in items:
+        for item in items:
+            label, url = item[:2]
             if url is None:
                 continue
             local = url.startswith("/") and not url.startswith(("//", "/\\"))
             if not url.isprintable() or not (local or url.startswith("https://")):
                 raise ValueError(f"Invalid link for {label}")
-            visible.setdefault(heading, []).append((label, url, icon))
+            visible.setdefault(heading, []).append(item)
     return visible
