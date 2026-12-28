@@ -827,7 +827,7 @@ class PhotoTests(BrowserTestCase):
         self.open_new_event()
         name = self.page.get_by_label("Event name", exact=True)
         name.press("Tab")
-        error = self.page.locator("#album-error")
+        error = self.page.locator("#album-name-error")
         expect(error).to_contain_text("Enter an event name")
         self.page.get_by_label("Cubs", exact=True).check()
         self.page.get_by_label("Event date", exact=True).fill("2025-06-02")
@@ -840,6 +840,31 @@ class PhotoTests(BrowserTestCase):
         name.fill("Camp")
         expect(name).to_have_attribute("aria-invalid", "false")
         expect(error).to_be_empty()
+
+    def test_event_errors_clear_independently(self):
+        self.open_new_event()
+        name = self.page.get_by_label("Event name", exact=True)
+        name.fill("Camp: Scotland")
+        date = self.page.get_by_label("Event date", exact=True)
+        date.fill("9999-01-01")
+        date.blur()
+        name_error = self.page.get_by_text("Remove “:” from the event name.")
+        section_error = self.page.get_by_text("Choose a section.")
+        date_error = self.page.get_by_text("Choose a date that isn't in the future.")
+        expect(name_error).to_be_visible()
+        expect(section_error).to_be_visible()
+        expect(date_error).to_be_visible()
+
+        self.page.get_by_label("Cubs", exact=True).check()
+        expect(section_error).to_be_hidden()
+        expect(name_error).to_be_visible()
+        name.fill("Camp")
+        expect(name_error).to_be_hidden()
+        expect(date_error).to_be_visible()
+        date.fill("2024-07-01")
+        date.blur()
+        expect(date_error).to_be_hidden()
+        expect(self.page.get_by_role("button", name="Confirm event")).to_be_enabled()
 
     def test_clicking_a_section_from_an_empty_name_selects_it(self):
         self.open_new_event()
@@ -893,7 +918,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("Event name", exact=True).fill("Camp")
         self.page.get_by_label("Cubs", exact=True).check()
         date = self.page.get_by_label("Event date", exact=True)
-        error = self.page.locator("#album-error")
+        error = self.page.locator("#album-date-error")
         for value, message in (
             ("1952-12-31", "Choose a date in 1953 or later."),
             ("9999-01-01", "Choose a date that isn't in the future."),
@@ -924,7 +949,7 @@ class PhotoTests(BrowserTestCase):
         start.fill("2024-07-21")
         expect(end).to_have_value("2024-07-20")
         expect(confirm).to_be_disabled()
-        expect(self.page.locator("#album-error")).to_be_empty()
+        expect(self.page.locator("#album-end-error")).to_be_empty()
         start.blur()
         expect(end).to_have_attribute("aria-invalid", "true")
         end.fill("2024-07-23")
@@ -962,7 +987,7 @@ class PhotoTests(BrowserTestCase):
 
     def test_removing_an_invalid_end_date_restores_the_single_day_event(self):
         end = self.open_invalid_date_range()
-        error = self.page.locator("#album-error")
+        error = self.page.locator("#album-end-error")
         expect(self.page.get_by_role("button", name="Confirm event")).to_be_disabled()
         expect(error).to_be_empty()
         end.blur()
@@ -1024,7 +1049,7 @@ class PhotoTests(BrowserTestCase):
         expect(confirm).to_be_disabled()
         name = self.page.get_by_label("Event name", exact=True)
         name.fill("1996-06-01 Summer camp")
-        expect(self.page.locator("#album-error")).to_contain_text("Leave the date out")
+        expect(self.page.locator("#album-name-error")).to_contain_text("Leave the date out")
         expect(confirm).to_be_disabled()
         name.fill("Summer camp")
         preview = self.page.get_by_label("Folder name")
@@ -1080,7 +1105,7 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("Event name", exact=True).focus()
         picnic = self.page.get_by_role("button", name="Picnic")
         picnic.focus()
-        expect(self.page.locator("#album-error")).to_be_empty()
+        expect(self.page.locator("#album-name-error")).to_be_empty()
         picnic.press("Enter")
         change = self.page.get_by_role("button", name="Change")
         expect(change).to_have_accessible_description("Picnic Cubs · 1996")

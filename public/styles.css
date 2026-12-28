@@ -458,7 +458,7 @@ input[type="checkbox"] {
   border-color: var(--accent);
   color: var(--link);
 }
-#album-dates > div {
+#album-dates > div:first-child {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -470,6 +470,11 @@ input[type="checkbox"] {
   display: block;
   max-width: 7rem;
   margin-top: 8px;
+}
+.field-error:not(:empty) {
+  margin-top: 6px;
+  color: #84262e;
+  font-weight: 600;
 }
 #album-name-hint {
   display: block;
