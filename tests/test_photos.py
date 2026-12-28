@@ -826,11 +826,8 @@ class PhotoTests(BrowserTestCase):
     def test_missing_event_name_stays_flagged_until_corrected(self):
         self.open_new_event()
         name = self.page.get_by_label("Event name", exact=True)
-        name.click()
-        self.page.get_by_text("Describe the activity in a few words").click()
-        error = self.page.locator("#album-name-error")
-        expect(error).to_contain_text("Enter an event name")
         name.press("Tab")
+        error = self.page.locator("#album-name-error")
         expect(error).to_contain_text("Enter an event name")
         self.page.get_by_label("Cubs", exact=True).check()
         self.page.get_by_label("Event date", exact=True).fill("2025-06-02")
@@ -845,6 +842,12 @@ class PhotoTests(BrowserTestCase):
         name.fill("Camp")
         expect(name).to_have_attribute("aria-invalid", "false")
         expect(error).to_be_empty()
+
+    def test_clicking_the_name_hint_flags_an_empty_event_name(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).click()
+        self.page.get_by_text("Describe the activity in a few words").click()
+        expect(self.page.get_by_text("Enter an event name.")).to_be_visible()
 
     def test_event_errors_clear_independently(self):
         self.open_new_event()
@@ -893,9 +896,14 @@ class PhotoTests(BrowserTestCase):
         date.fill("2024-07-01")
         self.page.get_by_role("button", name="Add end date").click()
         expect(self.page.get_by_label("End date", exact=True)).to_be_visible()
+        expect(self.page.get_by_text("Choose a section.")).to_be_visible()
+
+    def test_year_only_draft_still_needs_a_section_after_refresh(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).fill("Camp")
+        self.page.get_by_label("I only know the year").check()
         error = self.page.get_by_text("Choose a section.")
         expect(error).to_be_visible()
-        self.page.get_by_label("I only know the year").check()
         self.page.reload()
         expect(error).to_be_visible()
         self.page.get_by_label("Cubs", exact=True).check()
