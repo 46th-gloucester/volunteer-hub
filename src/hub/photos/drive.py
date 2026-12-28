@@ -36,7 +36,9 @@ async def _send(request, url, method, data, headers=None) -> http.HttpResponse:
     if response.status == 409 and method != "GET":
         raise HTTPException(409, "Drive reported a conflict. Please try again.")
     if response.status not in (200, 201):
-        raise HTTPException(502, "Drive rejected the request. Ask a group admin to check folder permissions.")
+        raise HTTPException(
+            502, "Drive couldn't complete the request. If this continues, contact a group admin."
+        )
     return response
 
 
