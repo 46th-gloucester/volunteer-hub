@@ -537,6 +537,11 @@ input[type="checkbox"] {
 }
 
 /* Event list */
+@media (min-width: 641px) and (min-height: 768px) {
+  #events {
+    max-height: clamp(17.5rem, 46svh, 27rem);
+  }
+}
 .events {
   position: relative;
   max-height: 17.5rem;
@@ -598,7 +603,7 @@ input[type="checkbox"] {
 }
 .event-date small {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 400;
 }
 .event-info {
