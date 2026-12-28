@@ -104,7 +104,7 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(HTTPException) as error:
                     await google.request_json(google.TOKEN_URL)
                 self.assertEqual(error.exception.status_code, 502)
-                self.assertNotIn("private", error.exception.detail)
+                self.assertEqual(error.exception.detail, "The request to Google failed.")
 
     async def test_directory_requires_a_matching_active_user(self):
         member = {"type": "USER", "id": "user-1", "status": "ACTIVE"}
