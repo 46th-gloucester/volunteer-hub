@@ -788,9 +788,33 @@ class PhotoTests(BrowserTestCase):
         self.page.get_by_label("Event date", exact=True).fill("2025-06-02")
         expect(error).to_contain_text("Enter an event name")
         expect(name).to_have_attribute("aria-invalid", "true")
+        name.fill("Camp: Scotland")
+        expect(error).to_contain_text("“:”")
+        name.fill("Camp.")
+        expect(error).to_contain_text("full stop")
         name.fill("Camp")
         expect(name).to_have_attribute("aria-invalid", "false")
         expect(error).to_be_empty()
+
+    def test_clicking_a_section_from_an_empty_name_selects_it(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).click()
+        cubs = self.page.get_by_label("Cubs", exact=True)
+        cubs.click()
+        expect(cubs).to_be_checked()
+
+    def test_missing_section_after_entering_event_details(self):
+        self.open_new_event()
+        self.page.get_by_label("Event name", exact=True).fill("Camp")
+        self.page.get_by_label("Event date", exact=True).fill("2024-07-01")
+        error = self.page.get_by_text("Choose a section.")
+        expect(error).to_be_visible()
+        self.page.get_by_label("I only know the year").check()
+        self.page.reload()
+        expect(error).to_be_visible()
+        self.page.get_by_label("Cubs", exact=True).check()
+        expect(error).to_be_hidden()
+        expect(self.page.get_by_role("button", name="Confirm event")).to_be_enabled()
 
     def test_folder_preview_follows_new_event_details(self):
         self.config["album_sections"] = ["Beavers", "Cubs", "Scouts", "Whole Group"]

@@ -481,7 +481,8 @@ export function createPicker(config, onChange) {
     const field = target.closest("#album-sections, #album-name");
     if (!field || field.contains(relatedTarget) || touched.has(field)) return;
     touched.add(field);
-    readAlbum();
+    // Inserting feedback on pointer down would move the control before the click.
+    if (!newAlbumPanel.querySelector(":active")) readAlbum();
   });
 
   function readAlbum() {
@@ -489,8 +490,10 @@ export function createPicker(config, onChange) {
     const name = albumName.value.trim();
     const date = yearOnly.checked ? null : albumDate.value;
     if (!name && touched.has(albumName)) return albumError(albumName, "Enter an event name.");
-    if (/[\x00-\x1f/\\:*?"<>|]/.test(name) || name.endsWith("."))
-      return albumError(albumName, "Remove special characters or the final full stop from the album name.");
+    const invalid = name.match(/[/\\:*?"<>|]/);
+    if (invalid) return albumError(albumName, `Remove “${invalid[0]}” from the event name.`);
+    if (/[\x00-\x1f]/.test(name)) return albumError(albumName, "Remove control characters from the event name.");
+    if (name.endsWith(".")) return albumError(albumName, "Remove the full stop at the end of the event name.");
     if (date === null && /^\d{4}-\d{2}-\d{2} /.test(name))
       return albumError(albumName, "Leave the date out of the event name.");
     if (!sections.length && touched.has(sectionsField)) return albumError(sectionsField, "Choose a section.");
@@ -509,8 +512,9 @@ export function createPicker(config, onChange) {
         return albumError(albumEnd, "End date must be on or after the start date.");
       return albumError(albumEnd, "Enter a valid end date.");
     }
+    if (!sections.length && name) return albumError(sectionsField, "Choose a section.");
     albumError();
-    if (!name || name.length > albumName.maxLength || !sections.length) return null;
+    if (!name || name.length > albumName.maxLength) return null;
     if (date === null && !albumYear.value) return null;
     const year = date ? Number(date.slice(0, 4)) : Number(albumYear.value);
     const album = { name, sections, year, date };
@@ -522,7 +526,13 @@ export function createPicker(config, onChange) {
     for (const field of [albumName, sectionsField, albumDate, albumEnd]) {
       field.ariaInvalid = String(field === invalid);
     }
-    if ($("album-error").textContent !== message) $("album-error").textContent = message;
+    const error = $("album-error");
+    if (error.textContent !== message) {
+      if (invalid === albumName) $("album-name-hint").after(error);
+      else if (invalid === sectionsField) sectionsField.after(error);
+      else albumDates.after(error);
+      error.textContent = message;
+    }
     return null;
   }
 
