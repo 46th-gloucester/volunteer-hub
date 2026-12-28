@@ -1801,7 +1801,7 @@ class PhotoTests(BrowserTestCase):
         expect(self.feedback).to_contain_text("Skipped 1 file. Each photo")
         expect(self.page.get_by_role("button", name="Remove walk.png")).to_be_visible()
         self.page.get_by_label("Add more").set_input_files([{**PHOTO, "name": f"{i}.png"} for i in (1, 2)])
-        expect(self.feedback).to_contain_text("Skipped 2 files. You can select up to 1 photo.")
+        expect(self.feedback).to_have_text("Skipped 2 files. You can select up to 1 photo.")
         expect(self.upload).to_have_text("Upload 1 photo")
         expect(self.page.get_by_role("button", name="Remove walk.png")).to_be_visible()
 
