@@ -138,7 +138,13 @@ noscript:has(p) + #loading {
   color: #684000;
 }
 
-#startup-error a {
+#retry-events {
+  min-height: 24px;
+  padding: 0;
+  font-size: inherit;
+}
+#startup-error a,
+#retry-events {
   color: inherit;
   font-weight: 800;
   white-space: nowrap;

@@ -177,6 +177,7 @@ export function createPicker(config, onChange) {
       if (!request) {
         history.replaceState(pickerState(), "");
         if (!draft && target.year === eventYear.valueAsNumber) return;
+        retry.remove();
         $("notice").textContent = status.textContent;
         return showChooser();
       }
@@ -311,7 +312,6 @@ export function createPicker(config, onChange) {
       return eventRequest.pending;
     }
     if (retry.matches(":focus-visible")) search.focus();
-    retry.hidden = true;
     jumpToday.hidden = true;
     list.replaceChildren();
     if (!Number.isInteger(year) || year < config.founding_year || year > Number(eventYear.max)) {
@@ -338,7 +338,10 @@ export function createPicker(config, onChange) {
       eventRequest = null;
       status.role = "alert";
       status.textContent = error.message;
-      retry.hidden = error.status === 403;
+      if (error.status !== 403) {
+        retry.hidden = false;
+        status.append(" ", retry);
+      }
       return;
     }
     if (request !== eventRequest) return;

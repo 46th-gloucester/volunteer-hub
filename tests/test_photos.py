@@ -610,7 +610,7 @@ class PhotoTests(BrowserTestCase):
             "**/api/events?*", lambda r: r.fulfill(status=503, json={"detail": "Try again later."})
         )
         self.page.reload()
-        expect(self.page.locator("#events-status")).to_have_text("Try again later.")
+        expect(self.page.locator("#events-status")).to_contain_text("Try again later.")
         expect(self.page.get_by_role("searchbox")).to_be_visible()
 
     def test_forward_shows_the_existing_picker_during_lookup_and_on_failure(self):
@@ -775,9 +775,8 @@ class PhotoTests(BrowserTestCase):
                     times=1,
                 )
                 self.page.goto("/photos/")
-                expect(self.page.locator("#events-status")).to_have_text(
-                    "Something went wrong. Please try again later."
-                )
+                alert = self.page.get_by_role("alert").filter(has_text="We couldn't load the events.")
+                expect(alert.get_by_role("button", name="Try again")).to_be_visible()
 
     def test_refresh_keeps_an_incomplete_draft_only_for_its_author(self):
         self.open_new_event()
