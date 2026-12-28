@@ -18,6 +18,7 @@ export function createPicker(config, onChange) {
   const eventYear = $("event-year");
   const status = $("events-status");
   const list = $("events");
+  const retry = $("retry-events");
   const newAlbumPanel = $("new-album-panel");
   const albumName = $("album-name");
   const albumDates = $("album-dates");
@@ -81,17 +82,21 @@ export function createPicker(config, onChange) {
     } else if (linked) {
       eventYear.value = params.get("year") || "";
       if ((id || existing) && eventYear.checkValidity()) {
-        const request = await loadEvents(eventYear.valueAsNumber);
-        if (!request || location.href !== initialUrl) return;
-        const choice = findDestination(request, { id, existing });
-        if (choice) return openLink(choice);
-        $("notice").textContent = "This event isn't available. Choose another event.";
-        return;
+        retry.onclick = () => history.state?.view === "linked" ? loadLinkedEvent({ id, existing }) : loadEvents();
+        return loadLinkedEvent({ id, existing });
       }
       $("notice").textContent = "This upload link isn't available. Choose another event.";
       eventYear.value = eventYear.max;
     }
     showMode();
+  }
+
+  async function loadLinkedEvent(target) {
+    const request = await loadEvents();
+    if (!request || location.href !== initialUrl) return;
+    const choice = findDestination(request, target);
+    if (choice) return openLink(choice);
+    $("notice").textContent = "This event isn't available. Choose another event.";
   }
 
   async function restoreAlbum(albumId) {
@@ -172,7 +177,7 @@ export function createPicker(config, onChange) {
       if (!request) {
         history.replaceState(pickerState(), "");
         if (!draft && target.year === eventYear.valueAsNumber) return;
-        $("notice").textContent = status.textContent;
+        $("notice").textContent = status.firstChild?.textContent;
         return showChooser();
       }
       choice = findDestination(request, target);
@@ -297,12 +302,15 @@ export function createPicker(config, onChange) {
     showSummary(choice);
   }
 
+  retry.onclick = () => loadEvents();
+
   let eventRequest;
   function loadEvents(year = eventYear.valueAsNumber) {
     if (eventRequest?.year === year && Date.now() < eventRequest.refreshAt) {
       if (eventRequest.needsPosition) positionEvents();
       return eventRequest.pending;
     }
+    if (retry.matches(":focus-visible")) search.focus();
     jumpToday.hidden = true;
     list.replaceChildren();
     if (!Number.isInteger(year) || year < config.founding_year || year > Number(eventYear.max)) {
@@ -328,7 +336,10 @@ export function createPicker(config, onChange) {
       if (request !== eventRequest) return;
       eventRequest = null;
       status.role = "alert";
-      status.textContent = error.message;
+      status.textContent = error.generic ? "We couldn't load the events." : error.message;
+      if (error.status === 403) return;
+      retry.hidden = false;
+      status.append(" ", retry);
       return;
     }
     if (request !== eventRequest) return;
