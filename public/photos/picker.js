@@ -497,7 +497,8 @@ export function createPicker(config, onChange) {
   const touched = new Set();
   // Moving fields during mousedown can make the click miss its target.
   let pressing = false;
-  newAlbumPanel.onmousedown = () => {
+  newAlbumPanel.onmousedown = ({ target }) => {
+    if (!target.closest("label, button")) return;
     pressing = true;
     setTimeout(() => { pressing = false; });
   };
@@ -507,7 +508,7 @@ export function createPicker(config, onChange) {
     if (target === albumDate) touched.add(albumDate);
     if (target === albumDate || target === albumEnd) return updateDraft();
     const field = target.closest("#album-sections, #album-name");
-    if (!field || field.contains(relatedTarget) || touched.has(field)) return;
+    if (!field || field.contains(relatedTarget)) return;
     touched.add(field);
     if (!pressing) readAlbum();
   });
@@ -536,8 +537,9 @@ export function createPicker(config, onChange) {
   function eventNameError(name) {
     if (!name && touched.has(albumName)) return "Enter an event name.";
     const invalid = name.match(/[/\\:*?"<>|]/);
+    if (invalid?.[0] === '"') return "Remove double quotation marks from the event name.";
     if (invalid) return `Remove “${invalid[0]}” from the event name.`;
-    if (/[\x00-\x1f]/.test(name)) return "Remove control characters from the event name.";
+    if (/[\x00-\x1f]/.test(name)) return "The event name contains a hidden character. Try typing it again.";
     if (name.endsWith(".")) return "Remove the full stop at the end of the event name.";
     if (yearOnly.checked && /^\d{4}-\d{2}-\d{2} /.test(name)) return "Leave the date out of the event name.";
     return "";
