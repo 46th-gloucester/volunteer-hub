@@ -16,7 +16,7 @@ export async function api(path, body, access) {
   } catch (cause) {
     if (cause.name === "TimeoutError") throw new Error("The request timed out.", { cause });
     if (cause instanceof TypeError) throw new Error("Check your connection.", { cause });
-    if (!(cause instanceof SyntaxError) || !response) throw cause;
+    if (cause.name !== "SyntaxError" || !response) throw cause;
   }
 
   const detail = errorMessage(response.status, data?.detail);
