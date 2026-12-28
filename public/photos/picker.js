@@ -458,6 +458,10 @@ export function createPicker(config, onChange) {
   $("choose-existing").onchange = showMode;
   $("choose-new").onchange = showMode;
   albumName.oninput = updateDraft;
+  // Show the section error while typing so it cannot shift the next click target on blur.
+  albumDate.oninput = () => {
+    if (!sectionsField.querySelector(":checked")) updateDraft();
+  };
   albumDate.onchange = editAlbum;
   albumEnd.oninput = updateDraft;
   // Editing individual date segments can change validity without firing input.
@@ -508,8 +512,9 @@ export function createPicker(config, onChange) {
     if (target === albumDate) touched.add(albumDate);
     if (target === albumDate || target === albumEnd) return updateDraft();
     const field = target.closest("#album-sections, #album-name");
-    if (!field || field.contains(relatedTarget)) return;
-    touched.add(field);
+    if (field?.contains(relatedTarget)) return;
+    if (field) touched.add(field);
+    else if (target !== albumYear) return;
     if (!pressing) readAlbum();
   });
 
