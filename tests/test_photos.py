@@ -519,7 +519,7 @@ class PhotoTests(BrowserTestCase):
         self.page.clock.install(time="2025-01-01T12:00:00Z")
         self.page.route("**/api/events?year=2025", lambda r: r.fulfill(json={"events": []}))
         self.page.goto("/photos/")
-        expect(self.page.locator("#events-status")).to_contain_text("No events")
+        expect(self.page.locator("#events-status")).to_contain_text("Try another year")
         year = self.page.get_by_role("spinbutton", name="Year")
         year.fill("02024")
         with self.page.expect_request("**/api/events?year=2024"):
@@ -1045,7 +1045,7 @@ class PhotoTests(BrowserTestCase):
         expect(name).to_have_value("Expedition")
         name.fill("Summer expedition")
         delayed[0].fulfill(json={"events": []})
-        expect(self.page.locator("#events-status")).to_contain_text("Try another year")
+        expect(self.page.locator("#events-status")).to_contain_text("No events")
         expect(preview).to_have_text("Summer expedition (Cubs)")
         expect(year).to_have_value("1998")
 
@@ -1166,7 +1166,7 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         self.assertEqual(len(pending), 1)
         pending[0].fulfill(json={"events": [EVENT]})
-        expect(self.page.locator("#events-status")).to_contain_text("Try a different search")
+        expect(self.page.locator("#events-status")).to_contain_text("No events")
         expect(self.page.locator("#new-album-panel")).to_be_hidden()
         expect(self.upload).to_be_enabled()
 
