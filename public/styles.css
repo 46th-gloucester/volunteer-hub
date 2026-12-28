@@ -115,7 +115,7 @@ noscript:has(p) + #loading {
   from { visibility: hidden; }
 }
 
-[role="alert"]:not(:empty),
+:is([role="alert"], .field-error):not(:empty),
 .date-review:has(#date-warning:not(:empty)) {
   margin-bottom: 16px;
   padding: 12px 16px;
@@ -126,7 +126,7 @@ noscript:has(p) + #loading {
   font-weight: 600;
 }
 
-#workspace [role="alert"]:not(:empty, #notice),
+#workspace :is([role="alert"], .field-error):not(:empty, #notice),
 .date-review:has(#date-warning:not(:empty)) {
   margin: 12px 0 0;
 }
@@ -138,10 +138,15 @@ noscript:has(p) + #loading {
   color: #684000;
 }
 
-#startup-error a {
+[role="alert"] .retry {
   color: inherit;
+  font-size: inherit;
   font-weight: 800;
   white-space: nowrap;
+}
+button.retry {
+  min-height: 24px;
+  padding: 0;
 }
 
 /* Sign-in */
@@ -453,7 +458,7 @@ input[type="checkbox"] {
   border-color: var(--accent);
   color: var(--link);
 }
-#album-dates > div {
+#album-dates > div:first-child {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -532,6 +537,11 @@ input[type="checkbox"] {
 }
 
 /* Event list */
+@media (min-width: 641px) and (min-height: 768px) {
+  #events {
+    max-height: clamp(17.5rem, 46svh, 27rem);
+  }
+}
 .events {
   position: relative;
   max-height: 17.5rem;
@@ -593,7 +603,7 @@ input[type="checkbox"] {
 }
 .event-date small {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 400;
 }
 .event-info {
@@ -904,6 +914,7 @@ label.text-button {
   :where(#workspace) section {
     padding: 16px;
   }
+  #confirm-event,
   #upload {
     width: 100%;
   }
