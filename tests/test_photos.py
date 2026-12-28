@@ -480,7 +480,7 @@ class PhotoTests(BrowserTestCase):
         self.page.goto("/photos/")
         month = self.page.get_by_role("combobox", name="Month")
         month.select_option("08")
-        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        expect(self.page.locator("#events-status")).to_contain_text("Try All months")
         month.select_option("07")
         self.page.get_by_role("button", name="Walk").click()
         expect(self.page.locator("#destination-details")).to_contain_text("1 June \u2013 2 July 2024")
@@ -547,7 +547,7 @@ class PhotoTests(BrowserTestCase):
         search.fill("Cubs Walk")
         expect(self.page.get_by_role("button", name="Camp")).to_be_hidden()
         search.fill("Scouts Camp")
-        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        expect(self.page.locator("#events-status")).to_contain_text("Try a different search")
 
     def test_event_filters_use_london_dates(self):
         self.page.clock.install(time="2024-09-01T12:00:00Z")
@@ -727,6 +727,8 @@ class PhotoTests(BrowserTestCase):
         expect(buttons).to_contain_text(["Awards", "Picnic"])
         expect(buttons.first).to_have_accessible_description("Undated")
         search = self.page.get_by_role("searchbox")
+        search.fill("Camp")
+        expect(self.page.locator("#events-status")).to_contain_text("Try All months")
         search.fill("scouts pic")
         expect(buttons).to_have_count(1)
         expect(heading).to_be_visible()
@@ -1000,7 +1002,7 @@ class PhotoTests(BrowserTestCase):
         expect(name).to_have_value("Expedition")
         name.fill("Summer expedition")
         delayed[0].fulfill(json={"events": []})
-        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        expect(self.page.locator("#events-status")).to_contain_text("Try another year")
         expect(preview).to_have_text("Summer expedition (Cubs)")
         expect(year).to_have_value("1998")
 
@@ -1121,7 +1123,7 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         self.assertEqual(len(pending), 1)
         pending[0].fulfill(json={"events": [EVENT]})
-        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        expect(self.page.locator("#events-status")).to_contain_text("Try a different search")
         expect(self.page.locator("#new-album-panel")).to_be_hidden()
         expect(self.upload).to_be_enabled()
 

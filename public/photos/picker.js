@@ -415,9 +415,17 @@ export function createPicker(config, onChange) {
     undated.hidden = !undated.querySelector(".event:not([hidden])");
     divider.hidden = !divider.isConnected || !dated;
     list.hidden = !dated && undated.hidden;
-    status.textContent = list.hidden ? "No events found." : "";
+    const message = list.hidden ? emptyMessage() : "";
+    if (status.textContent !== message) status.textContent = message;
     jumpToday.hidden = list.hidden || divider.hidden;
     if (!list.hidden) requestAnimationFrame(positionEvents);
+  }
+
+  function emptyMessage() {
+    if (!eventRequest.events.length && !eventRequest.undated.length)
+      return "No events found for this year. Try another year.";
+    if (eventMonth.value) return "No events found. Try All months to see dated and undated events.";
+    return "No events found. Try a different search term.";
   }
 
   function positionEvents() {
