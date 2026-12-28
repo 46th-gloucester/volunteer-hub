@@ -608,6 +608,12 @@ export function createPicker(config, onChange) {
   }
 
   function updateConfirmation() {
+    const hasMatches = !panel.hidden && matchingEvents.childElementCount > 0;
+    const style = hasMatches ? "secondary" : "primary";
+    if (confirmEvent.className !== style) {
+      confirmEvent.className = style;
+      confirmEvent.textContent = hasMatches ? "Confirm as a new event" : "Confirm event";
+    }
     confirmEvent.disabled = $("folder-preview").hidden || (lookup && !lookup.matches);
   }
 

@@ -891,6 +891,7 @@ label.text-button {
   :where(#workspace) section {
     padding: 16px;
   }
+  #confirm-event,
   #upload {
     width: 100%;
   }
