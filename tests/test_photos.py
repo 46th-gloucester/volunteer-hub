@@ -751,7 +751,7 @@ class PhotoTests(BrowserTestCase):
     def test_retry_keeps_event_filters(self):
         july_walk = {**SAVED, "startsAt": "2024-07-10T10:00:00Z"}
         june_camp = {**SAVED, "existing": "june", "title": "June camp"}
-        events = [july_walk, EVENT, june_camp]
+        events = [july_walk, {**EVENT, "title": "Summer Camp"}, june_camp]
         url = "**/api/events?year=2024"
         self.page.route(url, lambda r: r.fulfill(json={"events": events}))
         self.page.route(
@@ -761,8 +761,11 @@ class PhotoTests(BrowserTestCase):
             ),
             times=2,
         )
-        self.page.clock.install(time="2024-09-01T12:00:00Z")
+        self.page.clock.install(time="2025-09-01T12:00:00Z")
         self.page.goto("/photos/")
+        year = self.page.get_by_role("spinbutton", name="Year")
+        year.fill("2024")
+        year.press("Tab")
         retry = self.page.get_by_role("button", name="Try again")
         expect(self.page.locator("#events-status")).to_have_text("Scoutworks is busy. Try again")
         self.page.get_by_role("combobox", name="Month").select_option("07")
@@ -773,8 +776,9 @@ class PhotoTests(BrowserTestCase):
         retry.click()
         buttons = self.page.get_by_role("group", name="Events", exact=True).get_by_role("button")
         expect(buttons).to_have_count(1)
-        expect(buttons).to_contain_text("Camp")
+        expect(buttons).to_contain_text("Summer Camp")
         expect(retry).to_be_hidden()
+        expect(year).to_have_value("2024")
         expect(search).to_have_value("Camp")
         expect(self.page.get_by_role("combobox", name="Month")).to_have_value("07")
 
