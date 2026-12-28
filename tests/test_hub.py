@@ -66,7 +66,7 @@ class HubTests(BrowserTestCase):
         expect(self.login).to_be_hidden()
         nav = self.page.get_by_role("navigation")
         for items in LINKS.values():
-            for label, url, _ in items:
+            for label, url, *_ in items:
                 link = nav.get_by_role("link", name=label)
                 expect(link).to_have_attribute("href", url)
                 self.assertGreater(
@@ -77,6 +77,21 @@ class HubTests(BrowserTestCase):
                 else:
                     expect(link).to_have_attribute("target", "_blank")
                     expect(link).to_have_attribute("rel", "noopener noreferrer")
+
+    def test_search_finds_related_links(self):
+        self.page.goto("/")
+        links = self.page.get_by_role("navigation").get_by_role("link")
+        for query, labels in {
+            "emergency": ["Purple Card - Emergencies"],
+            "injury report": ["Incident form - Group"],
+            "photos": ["Upload photos", "Photo archive"],
+            "training": ["Scouts learning", "County training bookings"],
+            "training and membership": ["Scouts learning", "Scouts membership", "County training bookings"],
+            "county contact": ["County contacts"],
+        }.items():
+            with self.subTest(query=query):
+                self.search.fill(query)
+                expect(links).to_have_text(labels)
 
     def test_search_matches_heading_and_label_and_clears(self):
         links = {

@@ -264,6 +264,12 @@ class PhotoTests(BrowserTestCase):
                 expect(self.page.locator("#notice")).to_be_empty()
                 expect(self.page).to_have_url("https://hub.test/photos/")
 
+    def test_retry_opens_the_shared_event(self):
+        self.page.route("**/api/events?year=2024", lambda r: r.fulfill(status=503), times=1)
+        self.page.goto(EVENT_LINK)
+        self.page.get_by_role("button", name="Try again").press("Enter")
+        expect(self.page.get_by_role("heading", name="Camp")).to_be_visible()
+
     def test_replacing_an_event_clears_the_failed_link(self):
         self.page.route("**/api/events?year=2024", lambda r: r.fulfill(status=503), times=1)
         walk = {**EVENT, "id": "walk", "title": "Walk", "startsAt": "2025-05-01T10:00:00Z", "endsAt": None}
@@ -480,7 +486,10 @@ class PhotoTests(BrowserTestCase):
         self.page.goto("/photos/")
         month = self.page.get_by_role("combobox", name="Month")
         month.select_option("08")
-        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        status = self.page.locator("#events-status")
+        expect(status).to_contain_text("Try All months to search the whole year")
+        self.page.get_by_role("searchbox").fill("Walk")
+        expect(status).to_contain_text("Try All months or a different search term")
         month.select_option("07")
         self.page.get_by_role("button", name="Walk").click()
         expect(self.page.locator("#destination-details")).to_contain_text("1 June \u2013 2 July 2024")
@@ -510,7 +519,7 @@ class PhotoTests(BrowserTestCase):
         self.page.clock.install(time="2025-01-01T12:00:00Z")
         self.page.route("**/api/events?year=2025", lambda r: r.fulfill(json={"events": []}))
         self.page.goto("/photos/")
-        expect(self.page.locator("#events-status")).to_contain_text("No events")
+        expect(self.page.locator("#events-status")).to_contain_text("Try another year")
         year = self.page.get_by_role("spinbutton", name="Year")
         year.fill("02024")
         with self.page.expect_request("**/api/events?year=2024"):
@@ -547,7 +556,7 @@ class PhotoTests(BrowserTestCase):
         search.fill("Cubs Walk")
         expect(self.page.get_by_role("button", name="Camp")).to_be_hidden()
         search.fill("Scouts Camp")
-        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        expect(self.page.locator("#events-status")).to_contain_text("Try a different search")
 
     def test_event_filters_use_london_dates(self):
         self.page.clock.install(time="2024-09-01T12:00:00Z")
@@ -604,7 +613,7 @@ class PhotoTests(BrowserTestCase):
             "**/api/events?*", lambda r: r.fulfill(status=503, json={"detail": "Try again later."})
         )
         self.page.reload()
-        expect(self.page.locator("#events-status")).to_have_text("Try again later.")
+        expect(self.page.locator("#events-status")).to_contain_text("Try again later.")
         expect(self.page.get_by_role("searchbox")).to_be_visible()
 
     def test_forward_shows_the_existing_picker_during_lookup_and_on_failure(self):
@@ -631,7 +640,8 @@ class PhotoTests(BrowserTestCase):
             "**/api/events?year=1996", lambda r: r.fulfill(status=503, json={"detail": "Try again later."})
         )
         self.page.reload()
-        expect(self.page.get_by_role("alert").filter(has_text="Try again later.")).to_be_visible()
+        notice = self.page.get_by_role("alert").filter(has_text="Try again later.")
+        expect(notice).to_have_text("Try again later.")
         expect(picnic).to_be_visible()
 
     def test_failed_album_and_match_lookups_show_one_error_until_recovery(self):
@@ -727,6 +737,8 @@ class PhotoTests(BrowserTestCase):
         expect(buttons).to_contain_text(["Awards", "Picnic"])
         expect(buttons.first).to_have_accessible_description("Undated")
         search = self.page.get_by_role("searchbox")
+        search.fill("Camp")
+        expect(self.page.locator("#events-status")).to_contain_text("Try All months or a different search")
         search.fill("scouts pic")
         expect(buttons).to_have_count(1)
         expect(heading).to_be_visible()
@@ -741,6 +753,40 @@ class PhotoTests(BrowserTestCase):
         expect(buttons).to_contain_text(["Camp"])
         expect(heading).to_be_hidden()
 
+    def test_retry_keeps_event_filters(self):
+        july_walk = {**SAVED, "startsAt": "2024-07-10T10:00:00Z"}
+        june_camp = {**SAVED, "existing": "june", "title": "June camp"}
+        events = [july_walk, {**EVENT, "title": "Summer Camp"}, june_camp]
+        url = "**/api/events?year=2024"
+        self.page.route(url, lambda r: r.fulfill(json={"events": events}))
+        self.page.route(
+            url,
+            lambda r: r.fulfill(
+                status=503, headers={"Retry-After": "60"}, json={"detail": "Scoutworks is busy."}
+            ),
+            times=2,
+        )
+        self.page.clock.install(time="2025-09-01T12:00:00Z")
+        self.page.goto("/photos/")
+        year = self.page.get_by_role("spinbutton", name="Year")
+        year.fill("2024")
+        year.press("Tab")
+        retry = self.page.get_by_role("button", name="Try again")
+        expect(self.page.locator("#events-status")).to_have_text("Scoutworks is busy. Try again")
+        self.page.get_by_role("combobox", name="Month").select_option("07")
+        search = self.page.get_by_role("searchbox")
+        search.fill("Camp")
+        retry.click()
+        expect(retry).to_be_visible()
+        retry.click()
+        buttons = self.page.get_by_role("group", name="Events", exact=True).get_by_role("button")
+        expect(buttons).to_have_count(1)
+        expect(buttons).to_contain_text("Summer Camp")
+        expect(retry).to_be_hidden()
+        expect(year).to_have_value("2024")
+        expect(search).to_have_value("Camp")
+        expect(self.page.get_by_role("combobox", name="Month")).to_have_value("07")
+
     def test_html_event_responses_show_retry_guidance(self):
         for status in (200, 502):
             with self.subTest(status=status):
@@ -752,9 +798,8 @@ class PhotoTests(BrowserTestCase):
                     times=1,
                 )
                 self.page.goto("/photos/")
-                expect(self.page.locator("#events-status")).to_have_text(
-                    "Something went wrong. Please try again later."
-                )
+                alert = self.page.get_by_role("alert").filter(has_text="We couldn't load the events.")
+                expect(alert.get_by_role("button", name="Try again")).to_be_visible()
 
     def test_refresh_keeps_an_incomplete_draft_only_for_its_author(self):
         self.open_new_event()
@@ -1024,7 +1069,7 @@ class PhotoTests(BrowserTestCase):
         expect(name).to_have_value("Expedition")
         name.fill("Summer expedition")
         delayed[0].fulfill(json={"events": []})
-        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        expect(self.page.locator("#events-status")).to_contain_text("No events")
         expect(preview).to_have_text("Summer expedition (Cubs)")
         expect(year).to_have_value("1998")
 
@@ -1145,7 +1190,7 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         self.assertEqual(len(pending), 1)
         pending[0].fulfill(json={"events": [EVENT]})
-        expect(self.page.locator("#events-status")).to_have_text("No events found.")
+        expect(self.page.locator("#events-status")).to_contain_text("No events")
         expect(self.page.locator("#new-album-panel")).to_be_hidden()
         expect(self.upload).to_be_enabled()
 
@@ -1909,12 +1954,12 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         self.page.route("**/api/uploads/batch*", lambda r: r.abort(), times=1)
         self.upload.click()
-        expect(self.feedback).to_have_text("Check your connection and try again.")
+        expect(self.feedback).to_have_text("Check your connection.")
         self.page.evaluate(
             "AbortSignal.timeout = () => AbortSignal.abort(new DOMException('', 'TimeoutError'))"
         )
         self.upload.click()
-        expect(self.feedback).to_have_text("The request timed out. Please try again.")
+        expect(self.feedback).to_have_text("The request timed out.")
         expect(self.upload).to_be_enabled()
         expect(self.page.locator(".file-row")).to_have_count(1)
 
