@@ -177,8 +177,7 @@ export function createPicker(config, onChange) {
       if (!request) {
         history.replaceState(pickerState(), "");
         if (!draft && target.year === eventYear.valueAsNumber) return;
-        retry.remove();
-        $("notice").textContent = status.textContent;
+        $("notice").textContent = status.firstChild?.textContent;
         return showChooser();
       }
       choice = findDestination(request, target);
@@ -306,13 +305,11 @@ export function createPicker(config, onChange) {
   retry.onclick = () => loadEvents();
 
   let eventRequest;
-  let retryTimer;
   function loadEvents(year = eventYear.valueAsNumber) {
     if (eventRequest?.year === year && Date.now() < eventRequest.refreshAt) {
       if (eventRequest.needsPosition) positionEvents();
       return eventRequest.pending;
     }
-    clearTimeout(retryTimer);
     if (retry.matches(":focus-visible")) search.focus();
     jumpToday.hidden = true;
     list.replaceChildren();
@@ -337,16 +334,20 @@ export function createPicker(config, onChange) {
       data = await api("/api/events?year=" + year);
     } catch (error) {
       if (request !== eventRequest) return;
-      eventRequest = null;
+      const fallback = "We couldn't load the events.";
+      const delay = error.retryAfter > 0 ? error.retryAfter * 1000 : 0;
+      request.refreshAt = Date.now() + delay;
       status.role = "alert";
-      status.textContent = error.generic ? "We couldn't load the events." : error.message;
+      status.textContent = error.generic ? fallback : error.message;
       if (error.status === 403) return;
       retry.hidden = false;
-      retry.disabled = error.retryAfter > 0;
-      if (retry.disabled) {
-        retryTimer = setTimeout(() => {
+      retry.disabled = delay > 0;
+      if (delay) {
+        setTimeout(() => {
+          if (request !== eventRequest) return;
           retry.disabled = false;
-        }, error.retryAfter * 1000);
+          status.replaceChildren(fallback + " ", retry);
+        }, delay);
       }
       status.append(" ", retry);
       return;
