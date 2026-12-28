@@ -853,7 +853,7 @@ class PhotoTests(BrowserTestCase):
         date = self.page.get_by_label("Event date", exact=True)
         date.fill("9999-01-01")
         date.blur()
-        name_error = self.page.get_by_text("Remove “:” from the event name.")
+        name_error = self.page.get_by_text('Remove ":" from the event name.')
         section_error = self.page.get_by_text("Choose a section.")
         date_error = self.page.get_by_text("Choose a date that isn't in the future.")
         expect(name_error).to_be_visible()
@@ -1149,6 +1149,23 @@ class PhotoTests(BrowserTestCase):
         searches = [r for r in requests if "/api/album-matches?" in r.url]
         self.assertEqual(searches, [search.value])
         self.assertTrue(search.value.url.endswith("?day=" + date.input_value()))
+
+    def test_section_click_survives_a_late_match(self):
+        pending = []
+        self.page.route("**/api/album-matches?*", pending.append)
+        self.open_new_event()
+        self.page.get_by_label("I only know the year").check()
+        with self.page.expect_request("**/api/album-matches?*"):
+            self.page.get_by_label("Cubs", exact=True).check()
+        self.page.get_by_label("Event name", exact=True).click()
+        scouts = self.page.get_by_label("Scouts", exact=True)
+        scouts.hover()
+        self.page.mouse.down()
+        pending[0].fulfill(json={"matches": [{**SAVED, "startsAt": None}]})
+        expect(self.page.get_by_role("button", name="Walk")).to_be_visible()
+        self.page.mouse.up()
+        expect(scouts).to_be_checked()
+        expect(self.page.get_by_text("Enter an event name.")).to_be_visible()
 
     def test_section_changes_filter_cached_matches(self):
         calls = []

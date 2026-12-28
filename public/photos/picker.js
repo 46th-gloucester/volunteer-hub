@@ -542,7 +542,7 @@ export function createPicker(config, onChange) {
     if (!name && touched.has(albumName)) return "Enter an event name.";
     const invalid = name.match(/[/\\:*?"<>|]/);
     if (invalid?.[0] === '"') return "Remove double quotation marks from the event name.";
-    if (invalid) return `Remove “${invalid[0]}” from the event name.`;
+    if (invalid) return `Remove "${invalid[0]}" from the event name.`;
     if (/[\x00-\x1f]/.test(name)) return "The event name contains a hidden character. Try typing it again.";
     if (name.endsWith(".")) return "Remove the full stop at the end of the event name.";
     if (yearOnly.checked && /^\d{4}-\d{2}-\d{2} /.test(name)) return "Leave the date out of the event name.";
@@ -597,15 +597,18 @@ export function createPicker(config, onChange) {
   }
 
   function updateDraft() {
-    const pending = lookup && !lookup.matches;
     const album = readAlbum()?.album;
-    confirmEvent.disabled = !album || pending;
     $("folder-preview").hidden = !album;
+    updateConfirmation();
     if (album) {
       const { date, name, sections } = album;
       const label = date ? `${date} ${name}` : name;
       $("folder-name").value = `${label} (${sectionList.format(sections)})`;
     }
+  }
+
+  function updateConfirmation() {
+    confirmEvent.disabled = $("folder-preview").hidden || (lookup && !lookup.matches);
   }
 
   confirmEvent.onclick = () => {
@@ -629,12 +632,12 @@ export function createPicker(config, onChange) {
       matchStatus.role = "alert";
       matchStatus.textContent = error.message;
       lookup = null;
-      updateDraft();
+      updateConfirmation();
       return;
     }
     if (lookup !== request) return;
     renderMatches(request.matches);
-    updateDraft();
+    updateConfirmation();
   }
 
   function renderMatches(matches) {
