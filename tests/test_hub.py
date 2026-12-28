@@ -92,6 +92,8 @@ class HubTests(BrowserTestCase):
             "training": ["Scouts learning", "County training bookings"],
             "training and membership": ["Scouts learning", "Scouts membership", "County training bookings"],
             "contact": ["County contacts"],
+            "county contact": ["County contacts"],
+            "scouts training": ["Scouts learning"],
         }.items():
             with self.subTest(query=query):
                 self.search.fill(query)

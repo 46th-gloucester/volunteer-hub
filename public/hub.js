@@ -54,15 +54,15 @@ function renderLinks(groups) {
 
 $("link-search").oninput = (event) => {
   const words = event.target.value.toLowerCase().trim().split(/\s+/);
+  const matches = text => words.every(word => text.includes(word));
   let found = false;
   for (const section of document.querySelectorAll(".hub-links section")) {
     const heading = section.querySelector("h2").textContent.toLowerCase();
     const links = [...section.querySelectorAll("a")];
-    const narrow = words.length === 1 && links.some(link => link.dataset.search.includes(words[0]));
+    const direct = links.some(link => matches(link.dataset.search));
     let visible = false;
     for (const link of links) {
-      const text = narrow ? link.dataset.search : heading + " " + link.dataset.search;
-      link.hidden = !words.every(word => text.includes(word));
+      link.hidden = !matches(direct ? link.dataset.search : heading + " " + link.dataset.search);
       if (!link.hidden) visible = true;
     }
     section.hidden = !visible;
