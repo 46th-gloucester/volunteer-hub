@@ -115,7 +115,7 @@ noscript:has(p) + #loading {
   from { visibility: hidden; }
 }
 
-[role="alert"]:not(:empty),
+:is([role="alert"], .field-error):not(:empty),
 .date-review:has(#date-warning:not(:empty)) {
   margin-bottom: 16px;
   padding: 12px 16px;
@@ -126,7 +126,7 @@ noscript:has(p) + #loading {
   font-weight: 600;
 }
 
-#workspace [role="alert"]:not(:empty, #notice),
+#workspace :is([role="alert"], .field-error):not(:empty, #notice),
 .date-review:has(#date-warning:not(:empty)) {
   margin: 12px 0 0;
 }
@@ -138,10 +138,15 @@ noscript:has(p) + #loading {
   color: #684000;
 }
 
-#startup-error a {
+[role="alert"] .retry {
   color: inherit;
+  font-size: inherit;
   font-weight: 800;
   white-space: nowrap;
+}
+button.retry {
+  min-height: 24px;
+  padding: 0;
 }
 
 /* Sign-in */
@@ -453,7 +458,7 @@ input[type="checkbox"] {
   border-color: var(--accent);
   color: var(--link);
 }
-#album-dates > div {
+#album-dates > div:first-child {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
