@@ -426,9 +426,19 @@ export function createPicker(config, onChange) {
     undated.hidden = !undated.querySelector(".event:not([hidden])");
     divider.hidden = !divider.isConnected || !dated;
     list.hidden = !dated && undated.hidden;
-    status.textContent = list.hidden ? "No events found." : "";
+    const message = list.hidden ? emptyMessage() : "";
+    if (status.textContent !== message) status.textContent = message;
     jumpToday.hidden = list.hidden || divider.hidden;
     if (!list.hidden) requestAnimationFrame(positionEvents);
+  }
+
+  function emptyMessage() {
+    if (!eventRequest.events.length && !eventRequest.undated.length)
+      return "No events found for this year. Try another year.";
+    if (eventMonth.value && search.value.trim())
+      return "No events found. Try All months or a different search term.";
+    if (eventMonth.value) return "No events found. Try All months to search the whole year.";
+    return "No events found. Try a different search term.";
   }
 
   function positionEvents() {
@@ -443,7 +453,7 @@ export function createPicker(config, onChange) {
     if (eventRequest?.events) renderEvents();
   };
   search.oninput = () => {
-    if (list.childElementCount) filterEvents();
+    if (eventRequest?.events) filterEvents();
   };
   $("choose-existing").onchange = showMode;
   $("choose-new").onchange = showMode;
