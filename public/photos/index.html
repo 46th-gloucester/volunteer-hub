@@ -17,7 +17,7 @@
       Loading the photo uploader&hellip; <a href="">Reload the page</a>
     </p>
     <div id="startup-error" role="alert" hidden>
-      The photo uploader couldn't load. <a href="">Try again</a>
+      The photo uploader couldn't load. <a class="retry" href="">Try again</a>
     </div>
     <div id="sign-out-error" role="alert"></div>
     <div id="workspace" hidden>
@@ -61,7 +61,7 @@
             <button type="button" id="jump-today" class="skip" hidden>Jump to today</button>
             <div id="events" class="events" role="group" aria-label="Events"></div>
             <p id="events-status" class="muted" role="status"></p>
-            <button id="retry-events" type="button" class="text-button" hidden>Try again</button>
+            <button id="retry-events" type="button" class="text-button retry" hidden>Try again</button>
           </div>
           <div id="new-album-panel" hidden>
             <p class="muted">Only create a new event if it isn't already listed.</p>

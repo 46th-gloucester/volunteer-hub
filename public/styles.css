@@ -138,16 +138,15 @@ noscript:has(p) + #loading {
   color: #684000;
 }
 
-#retry-events {
-  min-height: 24px;
-  padding: 0;
-  font-size: inherit;
-}
-#startup-error a,
-#retry-events {
+[role="alert"] .retry {
   color: inherit;
+  font-size: inherit;
   font-weight: 800;
   white-space: nowrap;
+}
+button.retry {
+  min-height: 24px;
+  padding: 0;
 }
 
 /* Sign-in */
