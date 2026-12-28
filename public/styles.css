@@ -115,7 +115,7 @@ noscript:has(p) + #loading {
   from { visibility: hidden; }
 }
 
-[role="alert"]:not(:empty),
+:is([role="alert"], .field-error):not(:empty),
 .date-review:has(#date-warning:not(:empty)) {
   margin-bottom: 16px;
   padding: 12px 16px;
@@ -126,7 +126,7 @@ noscript:has(p) + #loading {
   font-weight: 600;
 }
 
-#workspace [role="alert"]:not(:empty, #notice),
+#workspace :is([role="alert"], .field-error):not(:empty, #notice),
 .date-review:has(#date-warning:not(:empty)) {
   margin: 12px 0 0;
 }
@@ -138,10 +138,15 @@ noscript:has(p) + #loading {
   color: #684000;
 }
 
-#startup-error a {
+[role="alert"] .retry {
   color: inherit;
+  font-size: inherit;
   font-weight: 800;
   white-space: nowrap;
+}
+button.retry {
+  min-height: 24px;
+  padding: 0;
 }
 
 /* Sign-in */
@@ -453,7 +458,7 @@ input[type="checkbox"] {
   border-color: var(--accent);
   color: var(--link);
 }
-#album-dates > div {
+#album-dates > div:first-child {
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
@@ -532,6 +537,11 @@ input[type="checkbox"] {
 }
 
 /* Event list */
+@media (min-width: 641px) and (min-height: 768px) {
+  #events {
+    max-height: clamp(17.5rem, 46svh, 27rem);
+  }
+}
 .events {
   position: relative;
   max-height: 17.5rem;
@@ -593,7 +603,7 @@ input[type="checkbox"] {
 }
 .event-date small {
   display: block;
-  font-size: 0.6875rem;
+  font-size: 0.75rem;
   font-weight: 400;
 }
 .event-info {
@@ -618,8 +628,17 @@ small {
   flex-wrap: wrap;
   gap: 8px;
 }
+.file-actions {
+  display: flex;
+  margin-left: auto;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+.file-actions:has(.dropzone:not([hidden])) {
+  width: 100%;
+}
 .file-heading h2 {
-  margin: 0 auto 0 0;
+  margin: 0;
 }
 #dropzone {
   position: relative;
@@ -668,6 +687,12 @@ label.text-button {
   cursor: inherit;
 }
 @media (pointer: coarse) {
+  .remove::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+  }
   .drop-hint {
     display: none;
   }
@@ -793,6 +818,9 @@ label.text-button {
   outline-color: white;
 }
 @media (max-width: 640px) {
+  .file-heading .text-button {
+    font-size: 0.875rem;
+  }
   .file-list {
     grid-template-columns: repeat(auto-fill, minmax(max(4.9rem, 30%), 1fr));
   }
@@ -886,6 +914,7 @@ label.text-button {
   :where(#workspace) section {
     padding: 16px;
   }
+  #confirm-event,
   #upload {
     width: 100%;
   }

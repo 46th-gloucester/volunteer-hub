@@ -17,7 +17,7 @@
       Loading the photo uploader&hellip; <a href="">Reload the page</a>
     </p>
     <div id="startup-error" role="alert" hidden>
-      The photo uploader couldn't load. <a href="">Try again</a>
+      The photo uploader couldn't load. <a class="retry" href="">Try again</a>
     </div>
     <div id="sign-out-error" role="alert"></div>
     <div id="workspace" hidden>
@@ -61,22 +61,26 @@
             <button type="button" id="jump-today" class="skip" hidden>Jump to today</button>
             <div id="events" class="events" role="group" aria-label="Events"></div>
             <p id="events-status" class="muted" role="status"></p>
+            <button id="retry-events" type="button" class="text-button retry" hidden>Try again</button>
           </div>
           <div id="new-album-panel" hidden>
             <p class="muted">Only create a new event if it isn't already listed.</p>
-            <label>Event name<input id="album-name" aria-errormessage="album-error" type="text" maxlength="120" placeholder="e.g. Summer camp" aria-describedby="album-name-hint" required></label>
+            <label>Event name<input id="album-name" aria-errormessage="album-name-error" type="text" maxlength="120" placeholder="e.g. Summer camp" aria-describedby="album-name-hint" required></label>
             <small id="album-name-hint">Describe the activity in a few words. Leave out people's names, sections and dates.</small>
-            <fieldset id="album-sections" aria-errormessage="album-error"><legend>Sections</legend></fieldset>
+            <div id="album-name-error" class="field-error" role="status"></div>
+            <fieldset id="album-sections" aria-errormessage="album-sections-error"><legend>Sections</legend></fieldset>
+            <div id="album-sections-error" class="field-error" role="status"></div>
             <label class="year-only"><input id="year-only" type="checkbox" autocomplete="off">I only know the year</label>
             <fieldset id="album-dates" aria-label="Event dates">
               <div>
-                <label><span id="date-label">Event date</span><input id="album-date" aria-errormessage="album-error" type="date" required></label>
-                <label id="end-field" hidden>End date<input id="album-end" aria-errormessage="album-error" type="date" max="9999-12-31"></label>
+                <label><span id="date-label">Event date</span><input id="album-date" aria-errormessage="album-date-error" type="date" required></label>
+                <label id="end-field" hidden>End date<input id="album-end" aria-errormessage="album-end-error" type="date" max="9999-12-31"></label>
               </div>
               <button id="toggle-end" class="text-button" type="button" aria-expanded="false" aria-controls="end-field">Add end date</button>
+              <div id="album-date-error" class="field-error" role="status"></div>
+              <div id="album-end-error" class="field-error" role="status"></div>
             </fieldset>
             <label id="year-field" hidden>Year<select id="album-year" required disabled></select></label>
-            <div id="album-error" role="alert"></div>
             <div id="album-matches" hidden>
               <p id="match-status" role="status"></p>
               <div id="matching-events" class="events" role="group" aria-labelledby="match-status"></div>
@@ -85,7 +89,7 @@
               <label for="folder-name">Folder name</label>
               <output id="folder-name" class="muted" aria-live="off"></output>
             </p>
-            <button id="confirm-event" class="text-button" type="button" disabled>Confirm event</button>
+            <button id="confirm-event" class="primary" type="button" disabled>Confirm event</button>
           </div>
         </fieldset>
         <div id="destination-summary" hidden>
@@ -105,12 +109,14 @@
       <section id="add-photos" aria-labelledby="photos-heading" hidden>
         <div class="file-heading">
           <h2 id="photos-heading" aria-live="polite">Add photos</h2>
-          <label id="dropzone" class="dropzone">
-            <input id="files" type="file" accept=".jpg,.jpeg,.png,.heic,.heif" multiple>
-            <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
-            <span><span id="choose-label">Choose photos</span> <span class="drop-hint" aria-hidden="true">or drop them here</span></span>
-          </label>
-          <button type="button" id="clear" class="text-button" hidden>Clear</button>
+          <div class="file-actions">
+            <label id="dropzone" class="dropzone">
+              <input id="files" type="file" accept=".jpg,.jpeg,.png,.heic,.heif" multiple>
+              <svg aria-hidden="true" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m-5 5 5-5 5 5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+              <span><span id="choose-label">Choose photos</span> <span class="drop-hint" aria-hidden="true">or drop them here</span></span>
+            </label>
+            <button type="button" id="clear" class="text-button" hidden>Clear</button>
+          </div>
         </div>
         <div id="uploads-disabled" role="alert" hidden>Photo uploads are unavailable. Contact a group admin.</div>
         <div id="overall-progress" hidden>

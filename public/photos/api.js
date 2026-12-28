@@ -14,14 +14,14 @@ export async function api(path, body, access) {
     data = await response.json();
     if (response.ok) return data;
   } catch (cause) {
-    if (cause.name === "TimeoutError")
-      throw new Error("The request timed out. Please try again.", { cause });
-    if (cause instanceof TypeError)
-      throw new Error("Check your connection and try again.", { cause });
-    if (!(cause instanceof SyntaxError) || !response) throw cause;
+    if (cause.name === "TimeoutError") throw new Error("The request timed out.", { cause });
+    if (cause instanceof TypeError) throw new Error("Check your connection.", { cause });
+    if (cause.name !== "SyntaxError" || !response) throw cause;
   }
 
-  const error = new Error(errorMessage(response.status, data?.detail));
+  const detail = errorMessage(response.status, data?.detail);
+  const error = new Error(detail ?? "Something went wrong. Please try again later.");
+  error.generic = !detail;
   error.status = response.status;
   error.accessExpired = response.status === 403 && response.headers.get("X-Upload-Access") === "expired";
   throw error;
@@ -40,12 +40,12 @@ export async function photoRequest(path, body, access) {
 }
 
 function errorMessage(status, detail) {
-  if (status === 401) return "Sign-in expired. Sign in again in another tab, then retry here.";
+  if (status === 401) return "Sign-in expired. Sign in again in another tab.";
   if (typeof detail === "string" && detail) return detail;
-  if (status !== 422) return "Something went wrong. Please try again later.";
+  if (status !== 422) return;
 
   const first = detail?.[0];
   if (first?.type === "value_error" && typeof first.msg === "string")
     return first.msg.replace(/^Value error, /, "");
-  return "Check your selection and try again.";
+  return "Check your selection.";
 }

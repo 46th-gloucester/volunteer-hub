@@ -226,16 +226,19 @@ let thumbnails = Promise.resolve();
 function addFiles(incoming) {
   if ($("files").disabled || !incoming.length) return;
   let skipped = 0;
+  const reasons = new Set();
   for (const file of incoming) {
     const dot = file.name.lastIndexOf(".");
     const ext = file.name.slice(dot).toLowerCase();
-    if (
-      dot < 1 ||
-      !config.extensions.includes(ext) ||
-      !file.size ||
-      file.size > config.max_file_bytes ||
-      (!albumTicket && files.length >= config.max_files)
-    ) {
+    let reason;
+    if (dot < 1 || !config.extensions.includes(ext)) reason = "Choose JPEG, PNG, HEIC or HEIF photos.";
+    else if (!file.size) reason = "Check for empty files.";
+    else if (file.size > config.max_file_bytes)
+      reason = `Each photo must be at most ${config.max_file_bytes / 1048576} MiB.`;
+    else if (!albumTicket && files.length >= config.max_files)
+      reason = `You can select up to ${config.max_files} photo${config.max_files === 1 ? "" : "s"}.`;
+    if (reason) {
+      reasons.add(reason);
       skipped++;
       continue;
     }
@@ -246,9 +249,7 @@ function addFiles(incoming) {
   }
   selectionChanged();
   if (skipped)
-    $("feedback").textContent =
-      `Skipped ${skipped} file(s). Choose up to ${config.max_files} JPEG, PNG, HEIC or HEIF photos, ` +
-      `each up to ${config.max_file_bytes / 1048576} MiB.`;
+    $("feedback").textContent = `Skipped ${skipped} file${skipped === 1 ? "" : "s"}. ${[...reasons].join(" ")}`;
 }
 
 async function loadImageTools() {
