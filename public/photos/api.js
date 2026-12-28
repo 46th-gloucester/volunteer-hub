@@ -7,7 +7,6 @@ export async function api(path, body, access) {
     options.body = JSON.stringify(body);
   }
 
-  const loadingEvents = path.startsWith("/api/events?");
   let response;
   let data;
   try {
@@ -15,14 +14,15 @@ export async function api(path, body, access) {
     data = await response.json();
     if (response.ok) return data;
   } catch (cause) {
-    if (cause.name === "TimeoutError")
-      throw new Error(loadingEvents ? "The request timed out." : "The request timed out. Please try again.", { cause });
-    if (cause instanceof TypeError)
-      throw new Error(loadingEvents ? "Check your connection." : "Check your connection and try again.", { cause });
+    if (cause.name === "TimeoutError") throw new Error("The request timed out.", { cause });
+    if (cause instanceof TypeError) throw new Error("Check your connection.", { cause });
     if (!(cause instanceof SyntaxError) || !response) throw cause;
   }
 
-  const error = new Error(errorMessage(response.status, data?.detail, loadingEvents));
+  const detail = errorMessage(response.status, data?.detail);
+  const error = new Error(detail ?? "Something went wrong. Please try again later.");
+  error.generic = !detail;
+  error.retryAfter = Number(response.headers.get("Retry-After"));
   error.status = response.status;
   error.accessExpired = response.status === 403 && response.headers.get("X-Upload-Access") === "expired";
   throw error;
@@ -40,18 +40,13 @@ export async function photoRequest(path, body, access) {
   }
 }
 
-function errorMessage(status, detail, loadingEvents) {
-  if (status === 401) {
-    return loadingEvents
-      ? "Sign-in expired. Sign in again in another tab."
-      : "Sign-in expired. Sign in again in another tab, then retry here.";
-  }
+function errorMessage(status, detail) {
+  if (status === 401) return "Sign-in expired. Sign in again in another tab.";
   if (typeof detail === "string" && detail) return detail;
-  if (status !== 422)
-    return loadingEvents ? "We couldn't load the events." : "Something went wrong. Please try again later.";
+  if (status !== 422) return;
 
   const first = detail?.[0];
   if (first?.type === "value_error" && typeof first.msg === "string")
     return first.msg.replace(/^Value error, /, "");
-  return "Check your selection and try again.";
+  return "Check your selection.";
 }

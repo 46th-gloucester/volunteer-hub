@@ -306,11 +306,13 @@ export function createPicker(config, onChange) {
   retry.onclick = () => loadEvents();
 
   let eventRequest;
+  let retryTimer;
   function loadEvents(year = eventYear.valueAsNumber) {
     if (eventRequest?.year === year && Date.now() < eventRequest.refreshAt) {
       if (eventRequest.needsPosition) positionEvents();
       return eventRequest.pending;
     }
+    clearTimeout(retryTimer);
     if (retry.matches(":focus-visible")) search.focus();
     jumpToday.hidden = true;
     list.replaceChildren();
@@ -337,11 +339,16 @@ export function createPicker(config, onChange) {
       if (request !== eventRequest) return;
       eventRequest = null;
       status.role = "alert";
-      status.textContent = error.message;
-      if (error.status !== 403) {
-        retry.hidden = false;
-        status.append(" ", retry);
+      status.textContent = error.generic ? "We couldn't load the events." : error.message;
+      if (error.status === 403) return;
+      retry.hidden = false;
+      retry.disabled = error.retryAfter > 0;
+      if (retry.disabled) {
+        retryTimer = setTimeout(() => {
+          retry.disabled = false;
+        }, error.retryAfter * 1000);
       }
+      status.append(" ", retry);
       return;
     }
     if (request !== eventRequest) return;

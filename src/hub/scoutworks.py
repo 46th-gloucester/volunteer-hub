@@ -15,7 +15,7 @@ LONDON = ZoneInfo("Europe/London")
 MAX_PAGES = 20
 CACHE_SECONDS = 300
 CACHE_SIZE = 4
-LOAD_ERROR = "Scoutworks events couldn't load. Please try again later."
+LOAD_ERROR = "Scoutworks events couldn't load."
 ACCESS_ERROR = "Scoutworks events are unavailable. Please contact a group admin."
 
 
@@ -60,7 +60,7 @@ async def fetch_page(params: dict[str, str], key: str) -> EventPage:
         raise HTTPException(502, LOAD_ERROR) from None
 
     if response.status == 429:
-        raise HTTPException(503, "Scoutworks is busy. Please try again later.", headers={"Retry-After": "60"})
+        raise HTTPException(503, "Scoutworks is busy. Please wait a minute.", headers={"Retry-After": "60"})
     if response.status in (401, 403):
         raise HTTPException(503, ACCESS_ERROR)
     raise HTTPException(502, LOAD_ERROR)

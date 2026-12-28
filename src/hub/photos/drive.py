@@ -28,7 +28,7 @@ async def _send(request, url, method, data, headers=None) -> http.HttpResponse:
     try:
         response = await http.request(url, method=method, headers=headers, body=body, timeout=20)
     except OSError as exc:
-        raise HTTPException(502, "Drive could not be reached. Please try again later.") from exc
+        raise HTTPException(502, "Drive could not be reached.") from exc
     if response.status == 404 and method == "GET":
         raise HTTPException(
             409, "The file is missing or inaccessible in Drive. Check the file and its permissions."
@@ -36,10 +36,7 @@ async def _send(request, url, method, data, headers=None) -> http.HttpResponse:
     if response.status == 409 and method != "GET":
         raise HTTPException(409, "Drive reported a conflict. Please try again.")
     if response.status not in (200, 201):
-        raise HTTPException(
-            502,
-            "Drive rejected the request. Please try again later or ask a group admin to check folder permissions.",
-        )
+        raise HTTPException(502, "Drive rejected the request. Ask a group admin to check folder permissions.")
     return response
 
 
@@ -51,7 +48,7 @@ async def request_json(request, path, method="GET", data=None):
             return result
     except ValueError:
         pass
-    raise HTTPException(502, "Drive returned an invalid response. Please try again later.")
+    raise HTTPException(502, "Drive returned an invalid response.")
 
 
 async def list_folders(request, query, fields, *, page_size=1000):
@@ -76,7 +73,7 @@ async def list_folders(request, query, fields, *, page_size=1000):
             break
         tokens.add(token)
         params["pageToken"] = token
-    raise HTTPException(503, "Drive couldn't finish searching for albums. Please try again later.")
+    raise HTTPException(503, "Drive couldn't finish searching for albums.")
 
 
 async def find_folder(request, query: str) -> str | None:

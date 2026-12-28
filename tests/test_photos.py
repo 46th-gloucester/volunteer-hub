@@ -748,11 +748,15 @@ class PhotoTests(BrowserTestCase):
         expect(heading).to_be_hidden()
 
     def test_retry_keeps_event_filters(self):
-        self.page.route("**/api/events?year=2024", lambda r: r.fulfill(status=503), times=2)
+        self.page.route(
+            "**/api/events?year=2024",
+            lambda r: r.fulfill(status=502, json={"detail": "Scoutworks events couldn't load."}),
+            times=2,
+        )
         self.page.clock.install(time="2024-09-01T12:00:00Z")
         self.page.goto("/photos/")
         retry = self.page.get_by_role("button", name="Try again")
-        expect(retry).to_be_visible()
+        expect(self.page.locator("#events-status")).to_have_text("Scoutworks events couldn't load. Try again")
         self.page.get_by_role("combobox", name="Month").select_option("07")
         search = self.page.get_by_role("searchbox")
         search.fill("Camp")
@@ -763,6 +767,26 @@ class PhotoTests(BrowserTestCase):
         expect(retry).to_be_hidden()
         expect(search).to_have_value("Camp")
         expect(self.page.get_by_role("combobox", name="Month")).to_have_value("07")
+
+    def test_busy_event_service_delays_retry(self):
+        self.page.clock.install(time="2024-09-01T12:00:00Z")
+        self.page.route(
+            "**/api/events?*",
+            lambda r: r.fulfill(
+                status=503,
+                headers={"Retry-After": "60"},
+                json={"detail": "Scoutworks is busy. Please wait a minute."},
+            ),
+            times=1,
+        )
+        self.page.goto("/photos/")
+        expect(self.page.get_by_role("alert").filter(has_text="Scoutworks is busy")).to_be_visible()
+        retry = self.page.get_by_role("button", name="Try again")
+        expect(retry).to_be_disabled()
+        self.page.clock.fast_forward(60_000)
+        expect(retry).to_be_enabled()
+        retry.click()
+        expect(self.page.get_by_role("button", name="Camp")).to_be_visible()
 
     def test_html_event_responses_show_retry_guidance(self):
         for status in (200, 502):
@@ -1907,12 +1931,12 @@ class PhotoTests(BrowserTestCase):
         self.page.locator("#files").set_input_files(PHOTO)
         self.page.route("**/api/uploads/batch*", lambda r: r.abort(), times=1)
         self.upload.click()
-        expect(self.feedback).to_have_text("Check your connection and try again.")
+        expect(self.feedback).to_have_text("Check your connection.")
         self.page.evaluate(
             "AbortSignal.timeout = () => AbortSignal.abort(new DOMException('', 'TimeoutError'))"
         )
         self.upload.click()
-        expect(self.feedback).to_have_text("The request timed out. Please try again.")
+        expect(self.feedback).to_have_text("The request timed out.")
         expect(self.upload).to_be_enabled()
         expect(self.page.locator(".file-row")).to_have_count(1)
 
