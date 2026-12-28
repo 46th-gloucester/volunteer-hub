@@ -22,7 +22,6 @@ export async function api(path, body, access) {
   const detail = errorMessage(response.status, data?.detail);
   const error = new Error(detail ?? "Something went wrong. Please try again later.");
   error.generic = !detail;
-  error.retryAfter = Number(response.headers.get("Retry-After"));
   error.status = response.status;
   error.accessExpired = response.status === 403 && response.headers.get("X-Upload-Access") === "expired";
   throw error;

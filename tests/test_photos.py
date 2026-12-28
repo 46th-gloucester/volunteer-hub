@@ -629,16 +629,16 @@ class PhotoTests(BrowserTestCase):
         delayed[0].fulfill(status=503, json={"detail": "Try again later."})
         expect(self.page.get_by_role("alert").filter(has_text="Try again later.")).to_be_visible()
 
-    def test_refresh_during_rate_limit_returns_to_suggested_album(self):
-        self.page.clock.install()
+    def test_refresh_keeps_the_lookup_error_for_a_suggested_album(self):
         self.open_year_only_matches()
         picnic = self.page.get_by_role("button", name="Picnic")
         picnic.click()
-        self.rate_limit_events()
+        self.page.route(
+            "**/api/events?year=1996", lambda r: r.fulfill(status=503, json={"detail": "Try again later."})
+        )
         self.page.reload()
+        expect(self.page.get_by_role("alert").filter(has_text="Try again later.")).to_be_visible()
         expect(picnic).to_be_visible()
-        self.page.clock.fast_forward(60_000)
-        expect(self.page.locator("#notice")).to_have_text("Scoutworks is busy.")
 
     def test_failed_album_and_match_lookups_show_one_error_until_recovery(self):
         self.open_year_only_matches()
@@ -750,13 +750,15 @@ class PhotoTests(BrowserTestCase):
     def test_retry_keeps_event_filters(self):
         self.page.route(
             "**/api/events?year=2024",
-            lambda r: r.fulfill(status=502, json={"detail": "Scoutworks events couldn't load."}),
+            lambda r: r.fulfill(
+                status=503, headers={"Retry-After": "60"}, json={"detail": "Scoutworks is busy."}
+            ),
             times=2,
         )
         self.page.clock.install(time="2024-09-01T12:00:00Z")
         self.page.goto("/photos/")
         retry = self.page.get_by_role("button", name="Try again")
-        expect(self.page.locator("#events-status")).to_have_text("Scoutworks events couldn't load. Try again")
+        expect(self.page.locator("#events-status")).to_have_text("Scoutworks is busy. Try again")
         self.page.get_by_role("combobox", name="Month").select_option("07")
         search = self.page.get_by_role("searchbox")
         search.fill("Camp")
@@ -767,34 +769,6 @@ class PhotoTests(BrowserTestCase):
         expect(retry).to_be_hidden()
         expect(search).to_have_value("Camp")
         expect(self.page.get_by_role("combobox", name="Month")).to_have_value("07")
-
-    def rate_limit_events(self):
-        self.page.route(
-            "**/api/events?*",
-            lambda r: r.fulfill(
-                status=503,
-                headers={"Retry-After": "60"},
-                json={"detail": "Scoutworks is busy."},
-            ),
-            times=1,
-        )
-
-    def test_busy_event_service_delays_retry(self):
-        self.page.clock.install(time="2024-09-01T12:00:00Z")
-        self.rate_limit_events()
-        self.page.goto("/photos/")
-        status = self.page.locator("#events-status")
-        expect(status).to_have_text("Scoutworks is busy. Please wait 60 seconds. Try again")
-        retry = self.page.get_by_role("button", name="Try again")
-        expect(retry).to_be_disabled()
-        self.page.get_by_role("radio", name="New event").check()
-        self.page.get_by_role("radio", name="Existing event").check()
-        expect(retry).to_be_disabled()
-        self.page.clock.fast_forward(60_000)
-        expect(status).to_have_text("Scoutworks is busy. Try again")
-        expect(retry).to_be_enabled()
-        retry.click()
-        expect(self.page.get_by_role("button", name="Camp")).to_be_visible()
 
     def test_html_event_responses_show_retry_guidance(self):
         for status in (200, 502):

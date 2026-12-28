@@ -334,22 +334,11 @@ export function createPicker(config, onChange) {
       data = await api("/api/events?year=" + year);
     } catch (error) {
       if (request !== eventRequest) return;
-      const delay = error.retryAfter > 0 ? error.retryAfter * 1000 : 0;
-      request.refreshAt = Date.now() + delay;
+      eventRequest = null;
       status.role = "alert";
       status.textContent = error.generic ? "We couldn't load the events." : error.message;
       if (error.status === 403) return;
       retry.hidden = false;
-      retry.disabled = delay > 0;
-      if (delay) {
-        const wait = document.createTextNode(` Please wait ${error.retryAfter} seconds.`);
-        status.append(wait);
-        setTimeout(() => {
-          if (request !== eventRequest) return;
-          retry.disabled = false;
-          wait.remove();
-        }, delay);
-      }
       status.append(" ", retry);
       return;
     }
