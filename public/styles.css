@@ -618,8 +618,17 @@ small {
   flex-wrap: wrap;
   gap: 8px;
 }
+.file-actions {
+  display: flex;
+  margin-left: auto;
+  flex-wrap: wrap;
+  gap: 0 1.5rem;
+}
+.file-actions:has(.dropzone) {
+  width: 100%;
+}
 .file-heading h2 {
-  margin: 0 auto 0 0;
+  margin: 0;
 }
 #dropzone {
   position: relative;
@@ -668,6 +677,12 @@ label.text-button {
   cursor: inherit;
 }
 @media (pointer: coarse) {
+  .remove::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
+    border-radius: 50%;
+  }
   .drop-hint {
     display: none;
   }
@@ -793,6 +808,9 @@ label.text-button {
   outline-color: white;
 }
 @media (max-width: 640px) {
+  .file-heading .text-button {
+    font-size: 0.875rem;
+  }
   .file-list {
     grid-template-columns: repeat(auto-fill, minmax(max(4.9rem, 30%), 1fr));
   }
