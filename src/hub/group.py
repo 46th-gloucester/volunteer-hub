@@ -43,7 +43,7 @@ def volunteer_links(
             ("Photo archive", archive_url, "photos", "photos pictures images"),
         ],
         "Safety and safeguarding": [
-            ("Incident form - Group", incident_form_url, "form", "accident injury report"),
+            ("Incident form - Group", incident_form_url, "form", "accidents injury injuries reports"),
             (
                 "Purple Card - Emergencies",
                 "https://www.scouts.org.uk/volunteers/staying-safe-and-safeguarding/safe-scouting-cards/safe-scouting-what-to-do-in-an-emergency/",
