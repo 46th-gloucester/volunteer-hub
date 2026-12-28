@@ -435,7 +435,9 @@ export function createPicker(config, onChange) {
   function emptyMessage() {
     if (!eventRequest.events.length && !eventRequest.undated.length)
       return "No events found for this year. Try another year.";
-    if (eventMonth.value) return "No events found. Try All months to see dated and undated events.";
+    if (eventMonth.value && search.value.trim())
+      return "No events found. Try All months or a different search term.";
+    if (eventMonth.value) return "No events found. Try All months to search the whole year.";
     return "No events found. Try a different search term.";
   }
 
@@ -451,7 +453,7 @@ export function createPicker(config, onChange) {
     if (eventRequest?.events) renderEvents();
   };
   search.oninput = () => {
-    if (list.childElementCount) filterEvents();
+    if (eventRequest?.events) filterEvents();
   };
   $("choose-existing").onchange = showMode;
   $("choose-new").onchange = showMode;
