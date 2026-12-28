@@ -634,7 +634,7 @@ small {
   flex-wrap: wrap;
   gap: 0 1.5rem;
 }
-.file-actions:has(.dropzone) {
+.file-actions:has(.dropzone:not([hidden])) {
   width: 100%;
 }
 .file-heading h2 {
