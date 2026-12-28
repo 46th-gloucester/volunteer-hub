@@ -495,6 +495,13 @@ export function createPicker(config, onChange) {
   }
 
   const touched = new Set();
+  // Moving fields during mousedown can make the click miss its target.
+  let pressing = false;
+  newAlbumPanel.onmousedown = () => {
+    pressing = true;
+    setTimeout(() => { pressing = false; });
+  };
+
   newAlbumPanel.addEventListener("focusout", ({ target, relatedTarget }) => {
     if (matchingEvents.contains(relatedTarget)) return;
     if (target === albumDate) touched.add(albumDate);
@@ -502,8 +509,7 @@ export function createPicker(config, onChange) {
     const field = target.closest("#album-sections, #album-name");
     if (!field || field.contains(relatedTarget) || touched.has(field)) return;
     touched.add(field);
-    // Inserting feedback on pointer down would move the control before the click.
-    if (!newAlbumPanel.querySelector(":active")) readAlbum();
+    if (!pressing) readAlbum();
   });
 
   function readAlbum() {

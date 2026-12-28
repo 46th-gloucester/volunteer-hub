@@ -851,7 +851,9 @@ class PhotoTests(BrowserTestCase):
     def test_missing_section_after_entering_event_details(self):
         self.open_new_event()
         self.page.get_by_label("Event name", exact=True).fill("Camp")
-        self.page.get_by_label("Event date", exact=True).fill("2024-07-01")
+        date = self.page.get_by_label("Event date", exact=True)
+        date.fill("2024-07-01")
+        date.press("Tab")
         error = self.page.get_by_text("Choose a section.")
         expect(error).to_be_visible()
         self.page.get_by_label("I only know the year").check()
