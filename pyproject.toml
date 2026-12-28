@@ -12,9 +12,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx2>=2.18.1",
-    "workers-py",
+    "workers-py>=1.17.10",
     "workers-runtime-sdk",
-    "uv>=0.12.3",
     "cryptography>=50.0.2",
     "playwright>=1.66.1",
     "ruff>=0.17.8",
