@@ -60,7 +60,7 @@ async def fetch_page(params: dict[str, str], key: str) -> EventPage:
         raise HTTPException(502, LOAD_ERROR) from None
 
     if response.status == 429:
-        raise HTTPException(503, "Scoutworks is busy. Please wait a minute.", headers={"Retry-After": "60"})
+        raise HTTPException(503, "Scoutworks is busy.", headers={"Retry-After": "60"})
     if response.status in (401, 403):
         raise HTTPException(503, ACCESS_ERROR)
     raise HTTPException(502, LOAD_ERROR)

@@ -177,9 +177,7 @@ export function createPicker(config, onChange) {
       if (!request) {
         history.replaceState(pickerState(), "");
         if (!draft && target.year === eventYear.valueAsNumber) return;
-        $("notice").textContent = retry.isConnected && retry.disabled
-          ? "We couldn't reopen the selected event."
-          : status.firstChild?.textContent;
+        $("notice").textContent = status.firstChild?.textContent;
         return showChooser();
       }
       choice = findDestination(request, target);
@@ -336,19 +334,20 @@ export function createPicker(config, onChange) {
       data = await api("/api/events?year=" + year);
     } catch (error) {
       if (request !== eventRequest) return;
-      const fallback = "We couldn't load the events.";
       const delay = error.retryAfter > 0 ? error.retryAfter * 1000 : 0;
       request.refreshAt = Date.now() + delay;
       status.role = "alert";
-      status.textContent = error.generic ? fallback : error.message;
+      status.textContent = error.generic ? "We couldn't load the events." : error.message;
       if (error.status === 403) return;
       retry.hidden = false;
       retry.disabled = delay > 0;
       if (delay) {
+        const wait = document.createTextNode(` Please wait ${error.retryAfter} seconds.`);
+        status.append(wait);
         setTimeout(() => {
           if (request !== eventRequest) return;
           retry.disabled = false;
-          status.replaceChildren(fallback + " ", retry);
+          wait.remove();
         }, delay);
       }
       status.append(" ", retry);

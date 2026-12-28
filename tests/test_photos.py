@@ -638,7 +638,7 @@ class PhotoTests(BrowserTestCase):
         self.page.reload()
         expect(picnic).to_be_visible()
         self.page.clock.fast_forward(60_000)
-        expect(self.page.locator("#notice")).to_have_text("We couldn't reopen the selected event.")
+        expect(self.page.locator("#notice")).to_have_text("Scoutworks is busy.")
 
     def test_failed_album_and_match_lookups_show_one_error_until_recovery(self):
         self.open_year_only_matches()
@@ -774,7 +774,7 @@ class PhotoTests(BrowserTestCase):
             lambda r: r.fulfill(
                 status=503,
                 headers={"Retry-After": "60"},
-                json={"detail": "Scoutworks is busy. Please wait a minute."},
+                json={"detail": "Scoutworks is busy."},
             ),
             times=1,
         )
@@ -783,14 +783,15 @@ class PhotoTests(BrowserTestCase):
         self.page.clock.install(time="2024-09-01T12:00:00Z")
         self.rate_limit_events()
         self.page.goto("/photos/")
-        expect(self.page.get_by_role("alert").filter(has_text="Scoutworks is busy")).to_be_visible()
+        status = self.page.locator("#events-status")
+        expect(status).to_have_text("Scoutworks is busy. Please wait 60 seconds. Try again")
         retry = self.page.get_by_role("button", name="Try again")
         expect(retry).to_be_disabled()
         self.page.get_by_role("radio", name="New event").check()
         self.page.get_by_role("radio", name="Existing event").check()
         expect(retry).to_be_disabled()
         self.page.clock.fast_forward(60_000)
-        expect(self.page.locator("#events-status")).to_have_text("We couldn't load the events. Try again")
+        expect(status).to_have_text("Scoutworks is busy. Try again")
         expect(retry).to_be_enabled()
         retry.click()
         expect(self.page.get_by_role("button", name="Camp")).to_be_visible()
