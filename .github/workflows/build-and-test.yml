@@ -21,7 +21,8 @@ jobs:
       - uses: 46th-gloucester/.github/actions/setup-node@b1cc05aeab490c79dcec23a72d013f3317e980ac
       - uses: 46th-gloucester/.github/actions/setup-python@526be76019f769ba0e95fd6b2a6bdbe654c4bf21
       - uses: 46th-gloucester/.github/actions/check-python@1e5185ae256186a967349d0b7436f89051f1ec10
-      - uses: 46th-gloucester/.github/actions/build-and-test@d4641d899ce186ec8ee6b15f220c68025564825c
+      - uses: 46th-gloucester/.github/actions/build@3066836c016b4f5f62de9a5b89c1dce948c8444c
+      - uses: 46th-gloucester/.github/actions/test@3066836c016b4f5f62de9a5b89c1dce948c8444c
 
   deploy:
     name: Deploy to Cloudflare
@@ -36,8 +37,7 @@ jobs:
         with:
           cache: false
       - uses: 46th-gloucester/.github/actions/setup-python@526be76019f769ba0e95fd6b2a6bdbe654c4bf21
-      - run: npm run build
-      - run: uv run --locked pywrangler sync
+      - uses: 46th-gloucester/.github/actions/build@3066836c016b4f5f62de9a5b89c1dce948c8444c
       - name: Publish only the current main commit
         uses: 46th-gloucester/.github/actions/deploy-cloudflare@32c8d6981502ea4952d50baf0b072930dd900723
         env:
