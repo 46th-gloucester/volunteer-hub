@@ -18,11 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: 46th-gloucester/.github/actions/setup-node@b1cc05aeab490c79dcec23a72d013f3317e980ac
-      - uses: 46th-gloucester/.github/actions/setup-python@526be76019f769ba0e95fd6b2a6bdbe654c4bf21
-      - uses: 46th-gloucester/.github/actions/check-python@1e5185ae256186a967349d0b7436f89051f1ec10
-      - uses: 46th-gloucester/.github/actions/build-worker@fe95da90458597fe8b28d4492f3613b5bf638c11
-      - uses: 46th-gloucester/.github/actions/test-worker@fe95da90458597fe8b28d4492f3613b5bf638c11
+      - uses: 46th-gloucester/.github/actions/setup-node@c9d22abbe1df0e7f30443ea2d4c0edc308d8ac7c # v1.0.0
+      - uses: 46th-gloucester/.github/actions/setup-python@c9d22abbe1df0e7f30443ea2d4c0edc308d8ac7c # v1.0.0
+      - uses: 46th-gloucester/.github/actions/check-python@c9d22abbe1df0e7f30443ea2d4c0edc308d8ac7c # v1.0.0
+      - uses: 46th-gloucester/.github/actions/build-worker@c9d22abbe1df0e7f30443ea2d4c0edc308d8ac7c # v1.0.0
+      - uses: 46th-gloucester/.github/actions/test-worker@c9d22abbe1df0e7f30443ea2d4c0edc308d8ac7c # v1.0.0
 
   deploy:
     name: Deploy to Cloudflare
@@ -35,13 +35,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: 46th-gloucester/.github/actions/setup-node@b1cc05aeab490c79dcec23a72d013f3317e980ac
+      - uses: 46th-gloucester/.github/actions/setup-node@c9d22abbe1df0e7f30443ea2d4c0edc308d8ac7c # v1.0.0
         with:
           cache: false
-      - uses: 46th-gloucester/.github/actions/setup-python@526be76019f769ba0e95fd6b2a6bdbe654c4bf21
-      - uses: 46th-gloucester/.github/actions/build-worker@fe95da90458597fe8b28d4492f3613b5bf638c11
+      - uses: 46th-gloucester/.github/actions/setup-python@c9d22abbe1df0e7f30443ea2d4c0edc308d8ac7c # v1.0.0
+      - uses: 46th-gloucester/.github/actions/build-worker@c9d22abbe1df0e7f30443ea2d4c0edc308d8ac7c # v1.0.0
       - name: Publish only the current main commit
-        uses: 46th-gloucester/.github/actions/deploy-cloudflare@32c8d6981502ea4952d50baf0b072930dd900723
+        uses: 46th-gloucester/.github/actions/deploy-cloudflare@c9d22abbe1df0e7f30443ea2d4c0edc308d8ac7c # v1.0.0
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
