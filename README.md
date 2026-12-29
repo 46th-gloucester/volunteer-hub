@@ -4,7 +4,7 @@ The Volunteer Hub helps 46th Gloucester Scout Group volunteers find useful links
 See the [setup guide](SETUP.md) to run the Volunteer Hub.
 
 ## Contributions
-Contributions are welcome! Read the [contributing guide](CONTRIBUTING.md) to get started.
+Contributions are welcome! Read the [contributing guide](https://github.com/46th-gloucester/.github/blob/main/CONTRIBUTING.md) to get started.
 
 ## License
 This project is licensed under the [MIT License](LICENSE).
