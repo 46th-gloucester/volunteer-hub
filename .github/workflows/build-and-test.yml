@@ -20,13 +20,8 @@ jobs:
     steps:
       - uses: 46th-gloucester/.github/actions/setup-node@b1cc05aeab490c79dcec23a72d013f3317e980ac
       - uses: 46th-gloucester/.github/actions/setup-python@526be76019f769ba0e95fd6b2a6bdbe654c4bf21
-      - run: npm run build
       - uses: 46th-gloucester/.github/actions/check-python@1e5185ae256186a967349d0b7436f89051f1ec10
-      - run: uv run --locked playwright install --only-shell chromium
-      - run: uv run --locked python -m unittest discover -b -s tests
-      - run: node --test tests/*.test.cjs
-      - run: uv run --locked pywrangler deploy --dry-run
-      - run: node --test tests/*.integration.cjs
+      - uses: 46th-gloucester/.github/actions/build-and-test@d4641d899ce186ec8ee6b15f220c68025564825c
 
   deploy:
     name: Deploy to Cloudflare
