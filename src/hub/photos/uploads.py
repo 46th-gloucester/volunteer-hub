@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import secrets
 from typing import Literal
@@ -213,10 +214,17 @@ async def start_file(request, body):
 
 async def complete(request, receipt):
     _, data = read_ticket(request, receipt, "upload")
-    await drive.verify_folder(request, data["folder"])
-    file = await drive.request_json(
-        request, f"files/{data['id']}?supportsAllDrives=true&fields={PHOTO_FIELDS}"
+    # Avoid two token exchanges when both Drive reads start with a cold cache.
+    await google.access_token(request, drive.DRIVE_SCOPE)
+    folder, file = await asyncio.gather(
+        drive.verify_folder(request, data["folder"]),
+        drive.request_json(request, f"files/{data['id']}?supportsAllDrives=true&fields={PHOTO_FIELDS}"),
+        return_exceptions=True,
     )
+    if isinstance(folder, BaseException):
+        raise folder
+    if isinstance(file, BaseException):
+        raise file
     token = file.get("appProperties", {}).get("uploadToken")
     if (
         file.get("id") != data["id"]

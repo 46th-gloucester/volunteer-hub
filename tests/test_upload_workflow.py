@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from helpers import CONFIG, sign_in
 from upload_helpers import ROOT, IndexTestCase, UploadTestCase, album_ticket
 
-from src.hub import auth
+from src.hub import auth, google
 from src.hub.group import group
 from src.hub.photos import drive, uploads
 from src.hub.photos import upload_index as idx
@@ -249,6 +249,7 @@ class IndexedPhotoTests(IndexTestCase):
 class UploadWorkflowTests(UploadTestCase):
     def start_upload(self):
         body = upload_body(album_ticket())
+        self.enterContext(patch.object(google, "access_token", return_value="test"))
         self.enterContext(patch.object(drive, "verify_folder"))
         with (
             patch.object(drive, "new_id", return_value="file"),
@@ -327,6 +328,17 @@ class UploadWorkflowTests(UploadTestCase):
             body["sha256"] = "e" * 64
             self.assertEqual(self.client.post("/api/uploads/start", json=body).status_code, 409)
             self.assertEqual(upload.await_count, 2)
+
+    def test_removed_album_blocks_completion_even_if_the_photo_is_available(self):
+        _, receipt, file = self.start_upload()
+        with (
+            patch.object(drive, "verify_folder", side_effect=HTTPException(409)),
+            patch.object(drive, "request_json", side_effect=[file, HTTPException(502)]),
+        ):
+            for _ in range(2):
+                response = self.client.post("/api/uploads/complete", json=receipt)
+                self.assertEqual(response.status_code, 409)
+        self.assertIsNone(self.db.execute("SELECT uploader_email FROM photos").fetchone()[0])
 
     def test_completion_requires_matching_file_id_size_hash_and_parent(self):
         _, receipt, good = self.start_upload()
