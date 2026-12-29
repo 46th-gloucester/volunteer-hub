@@ -77,17 +77,17 @@ Once HTTPS works, add a Cloudflare response header rule for HTTPS requests to `v
 
 Pause uploads until the import finishes. Rename `.local/photo-index` if it already exists. Put the production archive ID and service account credentials in `.dev.vars.production`.
 
-Copy `wrangler.jsonc` to `wrangler.local.jsonc` and set the production database ID.
+Use `--local` for development. The `--remote` commands below write to production even if Wrangler displays `preview`.
 
 ```sh
 uv run --locked --env-file .dev.vars.production python -m tools.index_photos
-npx wrangler d1 migrations apply UPLOADS --remote --config wrangler.local.jsonc
+npx wrangler d1 migrations apply UPLOADS --remote
 ```
 
 Check the counts before importing the first file.
 
 ```sh
-npx wrangler d1 execute UPLOADS --remote --config wrangler.local.jsonc --file .local/photo-index/001.sql
+npx wrangler d1 execute UPLOADS --remote --file .local/photo-index/001.sql
 ```
 
 If the scanner produced more files, repeat the last command with `002.sql`, `003.sql` and so on. On Cloudflare Free, check the remaining D1 writes and import one file per UTC day.

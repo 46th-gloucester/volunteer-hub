@@ -38,21 +38,6 @@ jobs:
       - uses: 46th-gloucester/.github/actions/setup-python@526be76019f769ba0e95fd6b2a6bdbe654c4bf21
       - run: npm run build
       - run: uv run --locked pywrangler sync
-      - name: Bind the production database
-        env:
-          D1_DATABASE_ID: ${{ vars.D1_DATABASE_ID }}
-        run: |
-          node <<'JS'
-          const fs = require("node:fs");
-          const config = JSON.parse(fs.readFileSync("wrangler.jsonc", "utf8"));
-          const id = process.env.D1_DATABASE_ID;
-          const db = config.d1_databases.find(db => db.binding === "UPLOADS");
-          if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) || id === db.database_id) {
-            throw new Error("Set D1_DATABASE_ID to the production database UUID");
-          }
-          db.database_id = id;
-          fs.writeFileSync("wrangler.jsonc", JSON.stringify(config));
-          JS
       - name: Publish only the current main commit
         uses: 46th-gloucester/.github/actions/deploy-cloudflare@32c8d6981502ea4952d50baf0b072930dd900723
         env:
