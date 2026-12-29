@@ -20,19 +20,21 @@ test("progress weights file sizes and counts duplicates as complete", () => {
 
 test("the queue limits concurrency and preserves batch indices", async () => {
   const photos = ["a", "b", "c", "d", "e"];
-  const seen = [];
-  let active = 0;
-  let peak = 0;
-  await uploadQueue(photos, 3, async (photo, index) => {
-    assert.equal(photos[index], photo);
-    active++;
-    peak = Math.max(peak, active);
-    await new Promise((resolve) => setImmediate(resolve));
-    seen.push(photo);
-    active--;
-  });
-  assert.equal(peak, 3);
-  assert.deepEqual(seen.sort(), photos);
+  for (const limit of [2, 3]) {
+    const seen = [];
+    let active = 0;
+    let peak = 0;
+    await uploadQueue(photos, limit, async (photo, index) => {
+      assert.equal(photos[index], photo);
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setImmediate(resolve));
+      seen.push(photo);
+      active--;
+    });
+    assert.equal(peak, limit);
+    assert.deepEqual(seen.sort(), photos);
+  }
 });
 
 test("the queue waits for active work before reporting a failure", async () => {
