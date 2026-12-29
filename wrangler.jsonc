@@ -12,7 +12,8 @@
     {
       "binding": "UPLOADS",
       "database_name": "volunteer-hub",
-      "database_id": "00000000-0000-0000-0000-000000000000"
+      "database_id": "4c100318-4e43-46bb-b7d0-ba9026ca83d0",
+      "preview_database_id": "00000000-0000-0000-0000-000000000000"
     }
   ],
   "assets": {
