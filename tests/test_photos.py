@@ -50,6 +50,10 @@ def dated_photo(day: str) -> FilePayload:
     }
 
 
+def distinct_photos(count: int) -> list[FilePayload]:
+    return [{**PHOTO, "buffer": PNG + bytes([i])} for i in range(count)]
+
+
 class PhotoTests(BrowserTestCase):
     def setUp(self):
         super().setUp()
@@ -2056,8 +2060,7 @@ class PhotoTests(BrowserTestCase):
 
         self.page.route("/api/uploads/start", start)
         self.page.goto(EVENT_LINK)
-        photos: list[FilePayload] = [{**PHOTO, "buffer": PNG + bytes([i])} for i in range(6)]
-        self.page.locator("#files").set_input_files(photos)
+        self.page.locator("#files").set_input_files(distinct_photos(6))
         self.upload.click()
         expect(self.feedback).to_contain_text("Sign-in expired")
         self.assertLessEqual(len(starts), 3)
@@ -2091,12 +2094,12 @@ class PhotoTests(BrowserTestCase):
             lambda r: r.fulfill(status=503, json={"detail": "Access check unavailable."}),
         )
         self.page.goto(EVENT_LINK)
-        photos: list[FilePayload] = [{**PHOTO, "buffer": PNG + bytes([i])} for i in range(6)]
-        self.page.locator("#files").set_input_files(photos)
+        self.page.locator("#files").set_input_files(distinct_photos(6))
         self.upload.click()
         expect(self.feedback).to_have_text("Access check unavailable.")
         expect(self.photos_heading).to_have_text("6 photos remaining")
-        self.assertLessEqual(self.page.locator('[data-state="failed"]').count(), 3)
+        failed = self.page.get_by_role("img", name="walk.png: Access check unavailable.", exact=True)
+        expect(failed).to_have_count(3)
 
     def test_parallel_uploads_share_one_access_renewal(self):
         pending = []
@@ -2121,8 +2124,7 @@ class PhotoTests(BrowserTestCase):
         self.page.route("/api/uploads/start", start)
         self.page.route("/api/uploads/resume", renew)
         self.page.goto(EVENT_LINK)
-        photos: list[FilePayload] = [{**PHOTO, "buffer": PNG + bytes([i])} for i in range(3)]
-        self.page.locator("#files").set_input_files(photos)
+        self.page.locator("#files").set_input_files(distinct_photos(3))
         self.upload.click()
         expect(self.photos_heading).to_have_text("3 duplicates skipped")
         self.assertEqual(renewals, [{"album": "ticket"}])
