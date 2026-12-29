@@ -78,7 +78,7 @@ jobs:
           fs.writeFileSync("wrangler.jsonc", JSON.stringify(config));
           JS
       - name: Publish only the current main commit
-        uses: 46th-gloucester/.github/actions/deploy-cloudflare@586c260d064021bd1e955fc25bcf07bdea423b8e
+        uses: 46th-gloucester/.github/actions/deploy-cloudflare@32c8d6981502ea4952d50baf0b072930dd900723
         env:
           GH_TOKEN: ${{ github.token }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
