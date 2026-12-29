@@ -11,12 +11,12 @@ export function batchProgress(entries) {
   return { percent: total ? Math.floor((100 * sent) / total) : 0, done };
 }
 
-export async function uploadQueue(entries, upload) {
+export async function uploadQueue(entries, concurrency, upload) {
   const pending = entries.entries();
   async function worker() {
     for (const [index, entry] of pending) await upload(entry, index);
   }
-  const results = await Promise.allSettled([worker(), worker()]);
+  const results = await Promise.allSettled(Array.from({ length: concurrency }, worker));
   const failed = results.find((result) => result.status === "rejected");
   if (failed) throw failed.reason;
 }
