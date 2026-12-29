@@ -21,9 +21,7 @@ jobs:
       - uses: 46th-gloucester/.github/actions/setup-node@b1cc05aeab490c79dcec23a72d013f3317e980ac
       - uses: 46th-gloucester/.github/actions/setup-python@526be76019f769ba0e95fd6b2a6bdbe654c4bf21
       - run: npm run build
-      - run: uv run --locked ruff check
-      - run: uv run --locked ruff format --check
-      - run: uv run --locked ty check
+      - uses: 46th-gloucester/.github/actions/check-python@1e5185ae256186a967349d0b7436f89051f1ec10
       - run: uv run --locked playwright install --only-shell chromium
       - run: uv run --locked python -m unittest discover -b -s tests
       - run: node --test tests/*.test.cjs
