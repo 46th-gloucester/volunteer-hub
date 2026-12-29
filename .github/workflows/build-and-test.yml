@@ -18,18 +18,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+      - uses: 46th-gloucester/.github/actions/setup-node@b1cc05aeab490c79dcec23a72d013f3317e980ac
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.4"
           python-version: "3.13"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-          cache: npm
-      - run: npm ci
       - run: npm run build
       - run: uv run --locked ruff check
       - run: uv run --locked ruff format --check
@@ -49,17 +42,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: 46th-gloucester/.github/actions/setup-node@b1cc05aeab490c79dcec23a72d013f3317e980ac
         with:
-          persist-credentials: false
+          cache: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           version: "0.13.4"
           python-version: "3.13"
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: "24"
-      - run: npm ci
       - run: npm run build
       - run: uv run --locked pywrangler sync
       - name: Bind the production database
