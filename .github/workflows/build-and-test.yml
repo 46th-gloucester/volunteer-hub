@@ -90,4 +90,4 @@ jobs:
             echo "A newer commit is on main. Skipping this deployment."
             exit 0
           fi
-          npx --no-install wrangler deploy --keep-vars
+          npx --no-install wrangler deploy
