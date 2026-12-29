@@ -340,6 +340,13 @@ class UploadWorkflowTests(UploadTestCase):
                 self.assertEqual(response.status_code, 409)
         self.assertIsNone(self.db.execute("SELECT uploader_email FROM photos").fetchone()[0])
 
+    def test_failed_photo_lookup_leaves_upload_unconfirmed(self):
+        _, receipt, _ = self.start_upload()
+        with patch.object(drive, "request_json", side_effect=HTTPException(502)):
+            response = self.client.post("/api/uploads/complete", json=receipt)
+        self.assertEqual(response.status_code, 502)
+        self.assertIsNone(self.db.execute("SELECT uploader_email FROM photos").fetchone()[0])
+
     def test_completion_requires_matching_file_id_size_hash_and_parent(self):
         _, receipt, good = self.start_upload()
         for changes in [
