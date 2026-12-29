@@ -1,5 +1,6 @@
 from unittest.mock import ANY, patch
 
+from anyio.lowlevel import checkpoint
 from fastapi import HTTPException
 from helpers import CONFIG, sign_in
 from upload_helpers import ROOT, IndexTestCase, UploadTestCase, album_ticket
@@ -329,10 +330,15 @@ class UploadWorkflowTests(UploadTestCase):
             self.assertEqual(self.client.post("/api/uploads/start", json=body).status_code, 409)
             self.assertEqual(upload.await_count, 2)
 
-    def test_removed_album_blocks_completion_even_if_the_photo_is_available(self):
+    def test_removed_album_takes_priority_over_an_earlier_photo_lookup_failure(self):
         _, receipt, file = self.start_upload()
+
+        async def removed_album(request, folder):
+            await checkpoint()  # Let the photo lookup finish first.
+            raise HTTPException(409)
+
         with (
-            patch.object(drive, "verify_folder", side_effect=HTTPException(409)),
+            patch.object(drive, "verify_folder", side_effect=removed_album),
             patch.object(drive, "request_json", side_effect=[file, HTTPException(502)]),
         ):
             for _ in range(2):
