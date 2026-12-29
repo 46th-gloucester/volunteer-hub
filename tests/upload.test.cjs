@@ -18,27 +18,29 @@ test("progress weights file sizes and counts duplicates as complete", () => {
   assert.deepEqual(batchProgress(entries), { percent: 100, done: 2 });
 });
 
-test("the queue uploads two photos at a time and preserves batch indices", async () => {
+test("the queue limits concurrency and preserves batch indices", async () => {
   const photos = ["a", "b", "c", "d", "e"];
-  const seen = [];
-  let active = 0;
-  let peak = 0;
-  await uploadQueue(photos, async (photo, index) => {
-    assert.equal(photos[index], photo);
-    active++;
-    peak = Math.max(peak, active);
-    await new Promise((resolve) => setImmediate(resolve));
-    seen.push(photo);
-    active--;
-  });
-  assert.equal(peak, 2);
-  assert.deepEqual(seen.sort(), photos);
+  for (const limit of [2, 3]) {
+    const seen = [];
+    let active = 0;
+    let peak = 0;
+    await uploadQueue(photos, limit, async (photo, index) => {
+      assert.equal(photos[index], photo);
+      active++;
+      peak = Math.max(peak, active);
+      await new Promise((resolve) => setImmediate(resolve));
+      seen.push(photo);
+      active--;
+    });
+    assert.equal(peak, limit);
+    assert.deepEqual(seen.sort(), photos);
+  }
 });
 
 test("the queue waits for active work before reporting a failure", async () => {
   let finished = false;
   await assert.rejects(
-    uploadQueue([0, 1], async (entry) => {
+    uploadQueue([0, 1], 2, async (entry) => {
       if (entry === 0) throw new Error("unexpected");
       await new Promise((resolve) => setImmediate(resolve));
       finished = true;

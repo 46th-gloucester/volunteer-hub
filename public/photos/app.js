@@ -386,7 +386,7 @@ async function prepareBatch() {
   if (files.every((entry) => entry.capture === null)) {
     throw new Error("Couldn't check the photo dates. Try selecting the photos again or exporting them as JPEGs.");
   }
-  await uploadQueue(files, async (entry) => {
+  await uploadQueue(files, 2, async (entry) => {
     try {
       entry.sha256 ??= await photoHash(entry.file);
     } catch (cause) {
@@ -445,14 +445,14 @@ async function uploadBatch() {
       return await photoRequest("/api/uploads/start", body, token);
     } catch (error) {
       if (!error.accessExpired) throw error;
-      // Both upload workers can receive the same expiry response.
+      // Multiple upload workers can receive the same expiry response.
       if (current === access) access = renewAccess();
       return photoRequest("/api/uploads/start", body, await access);
     }
   }
 
   const errors = new Set();
-  await uploadQueue(files, async (entry) => {
+  await uploadQueue(files, 3, async (entry) => {
     if (entry.dateError) {
       errors.add(entry.dateError);
       return;

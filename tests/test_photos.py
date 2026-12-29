@@ -50,6 +50,10 @@ def dated_photo(day: str) -> FilePayload:
     }
 
 
+def distinct_photos(count: int) -> list[FilePayload]:
+    return [{**PHOTO, "buffer": PNG + bytes([i])} for i in range(count)]
+
+
 class PhotoTests(BrowserTestCase):
     def setUp(self):
         super().setUp()
@@ -2056,11 +2060,10 @@ class PhotoTests(BrowserTestCase):
 
         self.page.route("/api/uploads/start", start)
         self.page.goto(EVENT_LINK)
-        photos: list[FilePayload] = [{**PHOTO, "buffer": PNG + bytes([i])} for i in range(6)]
-        self.page.locator("#files").set_input_files(photos)
+        self.page.locator("#files").set_input_files(distinct_photos(6))
         self.upload.click()
         expect(self.feedback).to_contain_text("Sign-in expired")
-        self.assertLessEqual(len(starts), 2)
+        self.assertLessEqual(len(starts), 3)
         expect(self.photos_heading).to_have_text("6 photos remaining")
 
         self.page.route("/api/uploads/resume", lambda r: r.fulfill(json={"access": "fresh"}))
@@ -2091,12 +2094,12 @@ class PhotoTests(BrowserTestCase):
             lambda r: r.fulfill(status=503, json={"detail": "Access check unavailable."}),
         )
         self.page.goto(EVENT_LINK)
-        photos: list[FilePayload] = [{**PHOTO, "buffer": PNG + bytes([i])} for i in range(6)]
-        self.page.locator("#files").set_input_files(photos)
+        self.page.locator("#files").set_input_files(distinct_photos(6))
         self.upload.click()
         expect(self.feedback).to_have_text("Access check unavailable.")
         expect(self.photos_heading).to_have_text("6 photos remaining")
-        self.assertLessEqual(self.page.locator('[data-state="failed"]').count(), 2)
+        failed = self.page.get_by_role("img", name="walk.png: Access check unavailable.", exact=True)
+        expect(failed).to_have_count(3)
 
     def test_parallel_uploads_share_one_access_renewal(self):
         pending = []
@@ -2107,7 +2110,7 @@ class PhotoTests(BrowserTestCase):
             token = route.request.headers.get("x-upload-access")
             if token == "access":
                 pending.append(route)
-                if len(pending) == 2:
+                if len(pending) == 3:
                     for initial in pending:
                         initial.fulfill(status=403, headers={"X-Upload-Access": "expired"}, json={})
                 return
@@ -2121,12 +2124,11 @@ class PhotoTests(BrowserTestCase):
         self.page.route("/api/uploads/start", start)
         self.page.route("/api/uploads/resume", renew)
         self.page.goto(EVENT_LINK)
-        self.page.locator("#files").set_input_files([PHOTO, OTHER_PHOTO])
-        self.confirm_dates.check()
+        self.page.locator("#files").set_input_files(distinct_photos(3))
         self.upload.click()
-        expect(self.photos_heading).to_have_text("2 duplicates skipped")
+        expect(self.photos_heading).to_have_text("3 duplicates skipped")
         self.assertEqual(renewals, [{"album": "ticket"}])
-        self.assertCountEqual(retries, [(0, "fresh"), (1, "fresh")])
+        self.assertCountEqual(retries, [(0, "fresh"), (1, "fresh"), (2, "fresh")])
 
     def test_screen_lock_follows_visible_upload_and_releases_on_error(self):
         self.page.goto(EVENT_LINK)
