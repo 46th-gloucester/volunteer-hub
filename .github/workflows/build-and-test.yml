@@ -19,10 +19,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: 46th-gloucester/.github/actions/setup-node@b1cc05aeab490c79dcec23a72d013f3317e980ac
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.4"
-          python-version: "3.13"
+      - uses: 46th-gloucester/.github/actions/setup-python@526be76019f769ba0e95fd6b2a6bdbe654c4bf21
       - run: npm run build
       - run: uv run --locked ruff check
       - run: uv run --locked ruff format --check
@@ -45,10 +42,7 @@ jobs:
       - uses: 46th-gloucester/.github/actions/setup-node@b1cc05aeab490c79dcec23a72d013f3317e980ac
         with:
           cache: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.4"
-          python-version: "3.13"
+      - uses: 46th-gloucester/.github/actions/setup-python@526be76019f769ba0e95fd6b2a6bdbe654c4bf21
       - run: npm run build
       - run: uv run --locked pywrangler sync
       - name: Bind the production database
