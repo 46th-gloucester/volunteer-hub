@@ -1,4 +1,4 @@
-name: Build and test
+name: CI
 
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  test:
+  verify:
     name: Verify
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -26,7 +26,7 @@ jobs:
 
   deploy:
     name: Deploy to Cloudflare
-    needs: test
+    needs: verify
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
     environment: production
     concurrency:
