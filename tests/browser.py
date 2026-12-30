@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
-PUBLIC = Path(__file__).parents[1] / "public"
+PUBLIC = Path(__file__).parents[1] / "dist"
 
 
 class BrowserTestCase(unittest.TestCase):

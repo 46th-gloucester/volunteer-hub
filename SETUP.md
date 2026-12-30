@@ -11,14 +11,16 @@ Install Python 3.13, uv and Node.js 24.
 ```sh
 uv sync --locked
 npm ci
-npm run build
 npx wrangler d1 migrations apply UPLOADS --local
-uv run pywrangler dev --local
+npm run dev
 ```
 
 ## Tests
 
+Browser tests use the production assets in `dist`. Rebuild after editing files in `public`.
+
 ```sh
+npm run build
 uv run --locked ruff check
 uv run --locked ruff format --check
 uv run --locked ty check
