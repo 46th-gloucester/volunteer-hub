@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import sync_playwright
 
-PUBLIC = Path(__file__).parents[1] / "dist"
+ASSETS = Path(__file__).parents[1] / "dist"
 
 
 class BrowserTestCase(unittest.TestCase):
@@ -25,12 +25,12 @@ class BrowserTestCase(unittest.TestCase):
             route.abort()
             return
 
-        asset = PUBLIC / url.path.lstrip("/")
+        asset = ASSETS / url.path.lstrip("/")
         if url.path.endswith("/"):
             asset /= "index.html"
 
         asset = asset.resolve()
-        if asset.is_relative_to(PUBLIC) and asset.is_file():
+        if asset.is_relative_to(ASSETS) and asset.is_file():
             route.fulfill(path=asset)
         else:
             route.abort()
