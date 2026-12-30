@@ -1,7 +1,9 @@
 import { cpSync, globSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { minifySync } from "@swc/html";
 import { transformSync } from "esbuild";
 
+process.chdir(dirname(import.meta.dirname));
 rmSync("dist", { recursive: true, force: true });
 cpSync("public", "dist", { recursive: true });
 
@@ -23,7 +25,7 @@ for (const file of globSync("dist/**/*.{html,css,js}", { exclude: ["dist/assets/
     writeFileSync(file, code);
   } else {
     const loader = file.endsWith(".css") ? "css" : "js";
-    const { code } = transformSync(source, { loader, minify: true, sourcefile: file });
+    const { code } = transformSync(source, { loader, minify: true, sourcefile: file, logLevel: "warning" });
     writeFileSync(file, code);
   }
 }
