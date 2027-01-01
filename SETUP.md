@@ -5,7 +5,7 @@
 Install Python 3.13, uv and Node.js 24.
 
 1. Copy [.env.example](.env.example) to `.dev.vars`.
-2. Register `http://localhost:8787/api/auth/callback` in Google OAuth.
+2. Use a separate Google Cloud project for development. Register `http://localhost:8787/api/auth/callback` on its OAuth client.
 3. Fill in `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and a random `SESSION_SECRET` (32+ characters). Keep the default `APP_ORIGIN`.
 
 ```sh
@@ -57,9 +57,11 @@ Set `SCOUTWORKS_API_KEY` to a Scoutworks key with only the `events:read` scope.
 
 ## Photo uploads
 
-Running the Hub on your PC still uploads photos to Google Drive. For development, create a separate Google Drive folder and give the service account write access. Set `GOOGLE_DRIVE_PHOTO_ARCHIVE_ID` in `.dev.vars` to that folder's ID.
+Running the Volunteer Hub locally still uploads photos to Google Drive. Use a separate development service account with Contributor access only to a test folder in a shared drive. Set `GOOGLE_DRIVE_PHOTO_ARCHIVE_ID` in `.dev.vars` to that folder's ID.
 
-For an existing archive, check the service account can read its photos with `drive.file`. Generate the index before the first upload.
+The Volunteer Hub uses `drive.file` for uploads and `drive.metadata.readonly` to find existing albums and check photo checksums.
+
+For an existing archive, generate the index before the first upload.
 
 ```sh
 uv run --locked --env-file .dev.vars python -m tools.index_photos

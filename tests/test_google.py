@@ -67,7 +67,7 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(error.exception.status_code, 503)
                 exchange.assert_not_awaited()
 
-    async def test_only_valid_tokens_are_cached_by_scope(self):
+    async def test_only_valid_tokens_are_cached_by_account_and_scope(self):
         email = "service@example.org"
         env = SimpleNamespace(
             GOOGLE_SERVICE_ACCOUNT_EMAIL=email, GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY=PRIVATE_KEY
@@ -77,6 +77,7 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
             {"access_token": "first", "expires_in": 3600},
             {"access_token": "", "expires_in": 3600},
             {"access_token": "second", "expires_in": 3600},
+            {"access_token": "replacement", "expires_in": 3600},
         ]
         with patch.object(google, "request_json", side_effect=responses) as exchange:
             self.assertEqual(await google.access_token(request, "directory"), "first")
@@ -91,6 +92,9 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
                 await google.access_token(request, "drive")
             self.assertEqual(error.exception.status_code, 502)
             self.assertEqual(await google.access_token(request, "drive"), "second")
+
+            env.GOOGLE_SERVICE_ACCOUNT_EMAIL = "replacement@example.org"
+            self.assertEqual(await google.access_token(request, "drive"), "replacement")
 
     async def test_upstream_errors_do_not_expose_response_details(self):
         for failure in (

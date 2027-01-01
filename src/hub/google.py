@@ -16,7 +16,7 @@ MEMBER_SCOPE = "https://www.googleapis.com/auth/admin.directory.group.member.rea
 CLOCK_SKEW_SECONDS = 60
 
 _keys = JWKSetCache(lifespan=300)
-_tokens: dict[str, tuple[float, str]] = {}
+_tokens: dict[tuple[str, str], tuple[float, str]] = {}
 
 
 async def request_json(
@@ -45,11 +45,12 @@ async def request_json(
 
 
 async def access_token(request: Request, scope: str) -> str:
-    cached = _tokens.get(scope)
+    email = binding(request, "GOOGLE_SERVICE_ACCOUNT_EMAIL")
+    cache_key = (email, scope)
+    cached = _tokens.get(cache_key)
     if cached and cached[0] > time.monotonic():
         return cached[1]
 
-    email = binding(request, "GOOGLE_SERVICE_ACCOUNT_EMAIL")
     private_key = binding(request, "GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY")
     if not email or not private_key:
         raise HTTPException(503, "Google service account unavailable.")
@@ -75,7 +76,7 @@ async def access_token(request: Request, scope: str) -> str:
     lifetime = result.get("expires_in")
     if not isinstance(token, str) or not token.strip() or type(lifetime) is not int or lifetime <= 0:
         raise HTTPException(502, "Invalid Google access token response.")
-    _tokens[scope] = (time.monotonic() + min(lifetime, 3600) - 60, token)
+    _tokens[cache_key] = (time.monotonic() + min(lifetime, 3600) - 60, token)
     return token
 
 
