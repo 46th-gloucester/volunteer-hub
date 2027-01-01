@@ -17,7 +17,7 @@ npm run dev
 
 ## Tests
 
-Browser tests use the production assets in `dist`. Rebuild after editing files in `public`.
+Run `npm run build` before testing and after editing `public` or `tools/tokens.js`. Browser tests use the production assets in `dist`. Python tests run the bundled token module in Node.js and use PyJWT to check compatibility.
 
 ```sh
 npm run build
