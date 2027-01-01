@@ -12,7 +12,9 @@ from . import upload_index
 
 API = "https://www.googleapis.com/drive/v3/"
 FOLDER_URL = "https://drive.google.com/drive/folders/"
-DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file"
+DRIVE_SCOPE = (
+    "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.metadata.readonly"
+)
 MAX_ALBUM_PAGES = 5
 SECTIONS = TypeAdapter(list[str])
 DUPLICATE_FOLDERS = "Duplicate album folders found. Ask a group admin to check them."
