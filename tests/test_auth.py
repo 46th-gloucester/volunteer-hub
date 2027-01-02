@@ -319,7 +319,9 @@ class AuthTests(unittest.TestCase):
 
             clock.return_value = renewal
             response = self.client.get("/api/config")
-            self.assertNotIn("set-cookie", self.client.get("/api/config").headers)
+            follow_up = self.client.get("/api/config")
+            self.assertEqual(follow_up.json()["user"]["sub"], "leader")
+            self.assertNotIn("set-cookie", follow_up.headers)
 
         self.assertIn(f"Max-Age={auth.SESSION_AGE}", response.headers["set-cookie"])
         claims = jwt.decode(
