@@ -14,8 +14,8 @@ async function withWorker(entrypoint, run, secrets = {}, moduleRoot = process.cw
     build: {
       moduleRoot,
       moduleRules: [
-        { type: "PythonModule", globs: ["**/hub/**/*.py"] },
-        { type: "ESModule", globs: ["**/tokens.mjs"], fallthrough: true },
+        { type: "PythonModule", globs: ["src/hub/**/*.py", "hub/**/*.py"] },
+        { type: "ESModule", globs: ["tokens.mjs"], fallthrough: true },
       ],
     },
     envFiles: [],
