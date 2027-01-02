@@ -55,6 +55,7 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
             ("", PRIVATE_KEY),
             ("service@example.org", ""),
             ("service@example.org", "invalid"),
+            ("service@example.org", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----"),
         ]:
             env = SimpleNamespace(GOOGLE_SERVICE_ACCOUNT_EMAIL=email, GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY=key)
             request = Request({"type": "http", "env": env})

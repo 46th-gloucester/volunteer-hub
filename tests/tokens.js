@@ -6,7 +6,7 @@ for await (const line of createInterface({ input: process.stdin })) {
   try {
     console.log(JSON.stringify({ value: await tokens[operation](...args) ?? null }));
   } catch (error) {
-    if (!error.code && !(error instanceof TypeError)) throw error;
+    if (error.code == null && !(error instanceof TypeError)) throw error;
     console.log(JSON.stringify({ error: error.code ?? "Invalid token" }));
   }
 }
