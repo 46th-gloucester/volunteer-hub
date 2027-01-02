@@ -6,10 +6,9 @@ from unittest.mock import patch
 import jwt
 from cryptography.hazmat.primitives import serialization
 from fastapi import HTTPException, Request
-from helpers import CONFIG, JWK, KEY, create_id_token
-from jwt.jwk_set_cache import JWKSetCache
+from helpers import CONFIG, JWK, KEY, call_token, create_id_token
 
-from src.hub import google, http
+from src.hub import google, http, tokens
 from src.hub.group import group
 
 PRIVATE_KEY = KEY.private_bytes(
@@ -20,10 +19,18 @@ PRIVATE_KEY = KEY.private_bytes(
 class GoogleTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.enterContext(patch.dict(google._tokens, clear=True))
-        self.enterContext(patch.object(google, "_keys", JWKSetCache(lifespan=300)))
+        self.enterContext(patch.object(google, "_keys", None))
+        self.enterContext(patch.object(tokens, "call", call_token))
+
+    async def test_missing_id_token_skips_key_lookup(self):
+        with patch.object(google, "request_json", return_value={"keys": [JWK]}) as fetch:
+            with self.assertRaises(HTTPException) as error:
+                await google.verify_id_token("", "nonce", CONFIG.google_client_id)
+            self.assertEqual(error.exception.status_code, 403)
+            fetch.assert_not_awaited()
 
     async def test_rotated_key_is_fetched_once_and_cached(self):
-        google._keys.put({"keys": [JWK | {"kid": "old"}]})
+        google._keys = (time.monotonic() + 300, {"keys": [JWK | {"kid": "old"}]})
         token = create_id_token("nonce")
         with patch.object(google, "request_json", return_value={"keys": [JWK]}) as fetch:
             for _ in range(2):
@@ -31,15 +38,35 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(claims["sub"], "user-1")
             fetch.assert_awaited_once()
 
-    async def test_unknown_signing_key_is_rejected_after_one_fetch(self):
-        with patch.object(google, "request_json", return_value={"keys": [JWK | {"kid": "other"}]}) as fetch:
+    async def test_unknown_or_missing_signing_key_id_is_rejected(self):
+        for kid in ("unknown", None):
+            with (
+                self.subTest(kid=kid),
+                patch.object(google, "request_json", return_value={"keys": [JWK]}) as fetch,
+            ):
+                token = create_id_token("nonce", kid=kid)
+                with self.assertRaises(HTTPException) as error:
+                    await google.verify_id_token(token, "nonce", CONFIG.google_client_id)
+                self.assertEqual(error.exception.status_code, 403)
+                fetch.assert_awaited_once()
+
+    async def test_retired_signing_key_is_rejected_after_cache_expiry(self):
+        token = create_id_token("nonce", exp=int(time.time()) + 600)
+        responses = [{"keys": [JWK]}, {"keys": [JWK | {"kid": "new"}]}]
+        with (
+            patch.object(google, "time") as clock,
+            patch.object(google, "request_json", side_effect=responses) as fetch,
+        ):
+            clock.monotonic.return_value = 0
+            await google.verify_id_token(token, "nonce", CONFIG.google_client_id)
+            clock.monotonic.return_value = 301
             with self.assertRaises(HTTPException) as error:
-                await google.verify_id_token(create_id_token("nonce"), "nonce", CONFIG.google_client_id)
+                await google.verify_id_token(token, "nonce", CONFIG.google_client_id)
             self.assertEqual(error.exception.status_code, 403)
-            fetch.assert_awaited_once()
+            self.assertEqual(fetch.await_count, 2)
 
     async def test_clock_skew_is_bounded(self):
-        google._keys.put({"keys": [JWK]})
+        self.enterContext(patch.object(google, "request_json", return_value={"keys": [JWK]}))
         now = int(time.time())
         token = create_id_token("nonce", iat=now + 30)
         await google.verify_id_token(token, "nonce", CONFIG.google_client_id)
@@ -51,15 +78,20 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(error.exception.status_code, 403)
 
     async def test_invalid_service_account_never_sends_an_assertion(self):
-        for email, key in [
-            ("", PRIVATE_KEY),
-            ("service@example.org", ""),
-            ("service@example.org", "invalid"),
+        for case, email, key in [
+            ("missing email", "", PRIVATE_KEY),
+            ("missing key", "service@example.org", ""),
+            ("invalid PEM", "service@example.org", "invalid"),
+            (
+                "invalid DER",
+                "service@example.org",
+                "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----",
+            ),
         ]:
             env = SimpleNamespace(GOOGLE_SERVICE_ACCOUNT_EMAIL=email, GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY=key)
             request = Request({"type": "http", "env": env})
             with (
-                self.subTest(email=email, has_key=bool(key)),
+                self.subTest(case),
                 patch.object(google, "request_json") as exchange,
             ):
                 with self.assertRaises(HTTPException) as error:
