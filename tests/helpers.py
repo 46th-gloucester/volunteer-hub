@@ -44,7 +44,10 @@ async def call_token(operation, *args):
     process = token_process()
     assert process.stdin and process.stdout
     print(json.dumps([operation, *args]), file=process.stdin, flush=True)
-    result = json.loads(process.stdout.readline())
+    try:
+        result = json.loads(process.stdout.readline())
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Invalid Node response for {operation}") from exc
     if "error" in result:
         raise tokens.TokenError(result["error"])
     return result["value"]
