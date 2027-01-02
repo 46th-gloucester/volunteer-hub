@@ -22,6 +22,13 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(google, "_keys", None))
         self.enterContext(patch.object(tokens, "call", call_token))
 
+    async def test_missing_id_token_skips_key_lookup(self):
+        with patch.object(google, "request_json", return_value={"keys": [JWK]}) as fetch:
+            with self.assertRaises(HTTPException) as error:
+                await google.verify_id_token("", "nonce", CONFIG.google_client_id)
+            self.assertEqual(error.exception.status_code, 403)
+            fetch.assert_not_awaited()
+
     async def test_rotated_key_is_fetched_once_and_cached(self):
         google._keys = (time.monotonic() + 300, {"keys": [JWK | {"kid": "old"}]})
         token = create_id_token("nonce")

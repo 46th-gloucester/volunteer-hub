@@ -89,6 +89,8 @@ async def volunteer_member(request: Request, subject: str) -> bool:
 async def verify_id_token(token: str, nonce: str, client_id: str) -> dict[str, Any]:
     global _keys
     try:
+        if not token:
+            raise ValueError("Missing ID token")
         claims = None
         if _keys and _keys[0] > time.monotonic():
             claims = await tokens.call("identity", token, _keys[1], client_id)
