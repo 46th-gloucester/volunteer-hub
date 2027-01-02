@@ -188,7 +188,7 @@ async def callback(request: Request, state: str = "", code: str = "", error: str
         return finish_login(config, failure, sign_out=renewing)
 
     try:
-        tokens = await google.request_json(
+        token_response = await google.request_json(
             google.TOKEN_URL,
             {
                 "code": code,
@@ -200,7 +200,7 @@ async def callback(request: Request, state: str = "", code: str = "", error: str
             },
         )
         claims = await google.verify_id_token(
-            tokens.get("id_token", ""), flow["nonce"], config.google_client_id
+            token_response.get("id_token", ""), flow["nonce"], config.google_client_id
         )
         if renewing and claims["sub"] != renewal_sub:
             return finish_login(config, "/", sign_out=True)
