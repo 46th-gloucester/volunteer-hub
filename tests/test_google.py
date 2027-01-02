@@ -45,8 +45,23 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(error.exception.status_code, 403)
             fetch.assert_awaited_once()
 
+    async def test_retired_signing_key_is_rejected_after_cache_expiry(self):
+        token = create_id_token("nonce", exp=int(time.time()) + 600)
+        responses = [{"keys": [JWK]}, {"keys": [JWK | {"kid": "new"}]}]
+        with (
+            patch.object(google, "time") as clock,
+            patch.object(google, "request_json", side_effect=responses) as fetch,
+        ):
+            clock.monotonic.return_value = 0
+            await google.verify_id_token(token, "nonce", CONFIG.google_client_id)
+            clock.monotonic.return_value = 301
+            with self.assertRaises(HTTPException) as error:
+                await google.verify_id_token(token, "nonce", CONFIG.google_client_id)
+            self.assertEqual(error.exception.status_code, 403)
+            self.assertEqual(fetch.await_count, 2)
+
     async def test_clock_skew_is_bounded(self):
-        google._keys = (time.monotonic() + 300, {"keys": [JWK]})
+        self.enterContext(patch.object(google, "request_json", return_value={"keys": [JWK]}))
         now = int(time.time())
         token = create_id_token("nonce", iat=now + 30)
         await google.verify_id_token(token, "nonce", CONFIG.google_client_id)
@@ -58,16 +73,20 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(error.exception.status_code, 403)
 
     async def test_invalid_service_account_never_sends_an_assertion(self):
-        for email, key in [
-            ("", PRIVATE_KEY),
-            ("service@example.org", ""),
-            ("service@example.org", "invalid"),
-            ("service@example.org", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----"),
+        for case, email, key in [
+            ("missing email", "", PRIVATE_KEY),
+            ("missing key", "service@example.org", ""),
+            ("invalid PEM", "service@example.org", "invalid"),
+            (
+                "invalid DER",
+                "service@example.org",
+                "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----",
+            ),
         ]:
             env = SimpleNamespace(GOOGLE_SERVICE_ACCOUNT_EMAIL=email, GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY=key)
             request = Request({"type": "http", "env": env})
             with (
-                self.subTest(email=email, has_key=bool(key)),
+                self.subTest(case),
                 patch.object(google, "request_json") as exchange,
             ):
                 with self.assertRaises(HTTPException) as error:
