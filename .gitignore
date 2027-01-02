@@ -7,6 +7,7 @@ node_modules/
 /public/assets/exif-reader.js
 /src/tokens.mjs
 python_modules/
+/pylock.toml
 .dev.vars*
 .env*
 !.env.example
