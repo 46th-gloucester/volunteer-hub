@@ -5,7 +5,7 @@
   "scripts": {
     "build": "npm run prepare-worker && node tools/build.js",
     "dev": "npm run prepare-worker && wrangler dev --local --assets public",
-    "prepare-worker": "npm run bundle && uv run --locked python tools/sync_worker.py",
+    "prepare-worker": "npm run bundle && uv export --locked --no-emit-project --quiet -o pylock.toml && uv run --locked pywrangler sync --force",
     "bundle": "esbuild tools/tokens.js --bundle --format=esm --minify --outfile=src/tokens.mjs && esbuild tools/exif-reader.js --bundle --format=esm --minify --outfile=public/assets/exif-reader.js"
   },
   "devDependencies": {
