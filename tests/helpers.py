@@ -80,7 +80,7 @@ def sign_in(client, sub="leader", age=0, lifetime=auth.SESSION_AGE, internal=Tru
     client.cookies.set("hub_session", value, domain="localhost.local", path="/")
 
 
-def create_id_token(login_nonce, **changes):
+def create_id_token(login_nonce, *, kid=JWK["kid"], **changes):
     now = int(time.time())
     claims = {
         "iss": "https://accounts.google.com",
@@ -94,4 +94,4 @@ def create_id_token(login_nonce, **changes):
         "nonce": login_nonce,
         **changes,
     }
-    return jwt.encode(claims, KEY, algorithm="RS256", headers={"kid": JWK["kid"]})
+    return jwt.encode(claims, KEY, algorithm="RS256", headers={"kid": kid} if kid is not None else None)

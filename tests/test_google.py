@@ -38,12 +38,17 @@ class GoogleTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(claims["sub"], "user-1")
             fetch.assert_awaited_once()
 
-    async def test_unknown_signing_key_is_rejected_after_one_fetch(self):
-        with patch.object(google, "request_json", return_value={"keys": [JWK | {"kid": "other"}]}) as fetch:
-            with self.assertRaises(HTTPException) as error:
-                await google.verify_id_token(create_id_token("nonce"), "nonce", CONFIG.google_client_id)
-            self.assertEqual(error.exception.status_code, 403)
-            fetch.assert_awaited_once()
+    async def test_unknown_or_missing_signing_key_id_is_rejected(self):
+        for kid in ("unknown", None):
+            with (
+                self.subTest(kid=kid),
+                patch.object(google, "request_json", return_value={"keys": [JWK]}) as fetch,
+            ):
+                token = create_id_token("nonce", kid=kid)
+                with self.assertRaises(HTTPException) as error:
+                    await google.verify_id_token(token, "nonce", CONFIG.google_client_id)
+                self.assertEqual(error.exception.status_code, 403)
+                fetch.assert_awaited_once()
 
     async def test_retired_signing_key_is_rejected_after_cache_expiry(self):
         token = create_id_token("nonce", exp=int(time.time()) + 600)
