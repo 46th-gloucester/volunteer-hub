@@ -16,11 +16,10 @@ npm run dev
 ```
 
 Both `npm run dev` and `npm run build` generate `pylock.toml` from `uv.lock` and sync the Worker packages.
-If Pywrangler needs a different wheel, verify its version and SHA-256 against the Pyodide release before updating [the Worker pins](tools/sync_worker.py).
 
 ## Tests
 
-Browser tests use the production assets in `dist`. Rebuild after editing files in `public`.
+Browser tests use the production assets in `dist`. Rebuild after editing files in `public` or `tools/*.js`.
 
 ```sh
 npm run build
